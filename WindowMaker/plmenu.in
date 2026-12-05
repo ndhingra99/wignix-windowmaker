@@ -10,7 +10,6 @@
  ("Run...", SHEXEC, "%a(Run,Type command to run:)"),
  ("XTerm", EXEC, "xterm -sb"),
  ("Mozilla Firefox", EXEC, "firefox"),
- ("Workspaces", WORKSPACE_MENU),
  ("Applications",
   ("Gimp", SHEXEC, "gimp >/dev/null"),
   ("Ghostview", EXEC, "ghostview %a(Enter file to view)"),

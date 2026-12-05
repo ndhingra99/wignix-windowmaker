@@ -103,7 +103,6 @@
 	"עדימ" END
 	"XTerm" EXEC xterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn fixed
-	"הדובע יבחרמ" WORKSPACE_MENU
 	"םימושי" MENU
 		"הקיפרג" MENU
 			"Gimp" SHEXEC gimp >/dev/null

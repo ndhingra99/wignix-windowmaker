@@ -38,7 +38,6 @@
 #include "window.h"
 #include "appicon.h"
 #include "screen.h"
-#include "workspace.h"
 #include "defaults.h"
 #include "icon.h"
 #include "misc.h"
@@ -64,7 +63,6 @@ static WMPropList *ANoKeyBindings;
 static WMPropList *ANoAppIcon;	/* app */
 static WMPropList *AKeepOnTop;
 static WMPropList *AKeepOnBottom;
-static WMPropList *AOmnipresent;
 static WMPropList *ASkipWindowList;
 static WMPropList *ASkipSwitchPanel;
 static WMPropList *AKeepInsideScreen;
@@ -75,13 +73,11 @@ static WMPropList *AStartMaximized;
 static WMPropList *AStartHidden;	/* app */
 static WMPropList *ADontSaveSession;	/* app */
 static WMPropList *AEmulateAppIcon;
-static WMPropList *AFocusAcrossWorkspace;
 static WMPropList *AFullMaximize;
 static WMPropList *ASharedAppIcon;	/* app */
 #ifdef XKB_BUTTON_HINT
 static WMPropList *ANoLanguageButton;
 #endif
-static WMPropList *AStartWorkspace;
 static WMPropList *AIgnoreDecorationChanges;
 static WMPropList *AIcon;
 static WMPropList *AnyWindow;
@@ -103,7 +99,6 @@ static void init_wdefaults(void)
 	ANoAppIcon = WMCreatePLString("NoAppIcon");
 	AKeepOnTop = WMCreatePLString("KeepOnTop");
 	AKeepOnBottom = WMCreatePLString("KeepOnBottom");
-	AOmnipresent = WMCreatePLString("Omnipresent");
 	ASkipWindowList = WMCreatePLString("SkipWindowList");
 	ASkipSwitchPanel = WMCreatePLString("SkipSwitchPanel");
 	AKeepInsideScreen = WMCreatePLString("KeepInsideScreen");
@@ -114,14 +109,12 @@ static void init_wdefaults(void)
 	AStartMaximized = WMCreatePLString("StartMaximized");
 	ADontSaveSession = WMCreatePLString("DontSaveSession");
 	AEmulateAppIcon = WMCreatePLString("EmulateAppIcon");
-	AFocusAcrossWorkspace = WMCreatePLString("FocusAcrossWorkspace");
 	AFullMaximize = WMCreatePLString("FullMaximize");
 	ASharedAppIcon = WMCreatePLString("SharedAppIcon");
 #ifdef XKB_BUTTON_HINT
 	ANoLanguageButton = WMCreatePLString("NoLanguageButton");
 #endif
 
-	AStartWorkspace = WMCreatePLString("StartWorkspace");
 	AIgnoreDecorationChanges = WMCreatePLString("IgnoreDecorationChanges");
 
 	AnyWindow = WMCreatePLString("*");
@@ -264,9 +257,6 @@ void wDefaultFillAttributes(const char *instance, const char *class,
 	value = get_value(dw, dc, dn, da, AKeepOnBottom, No, useGlobalDefault);
 	APPLY_VAL(value, sunken, AKeepOnBottom);
 
-	value = get_value(dw, dc, dn, da, AOmnipresent, No, useGlobalDefault);
-	APPLY_VAL(value, omnipresent, AOmnipresent);
-
 	value = get_value(dw, dc, dn, da, ASkipWindowList, No, useGlobalDefault);
 	APPLY_VAL(value, skip_window_list, ASkipWindowList);
 
@@ -296,9 +286,6 @@ void wDefaultFillAttributes(const char *instance, const char *class,
 
 	value = get_value(dw, dc, dn, da, AEmulateAppIcon, No, useGlobalDefault);
 	APPLY_VAL(value, emulate_appicon, AEmulateAppIcon);
-
-	value = get_value(dw, dc, dn, da, AFocusAcrossWorkspace, No, useGlobalDefault);
-	APPLY_VAL(value, focus_across_wksp, AFocusAcrossWorkspace);
 
 	value = get_value(dw, dc, dn, da, AFullMaximize, No, useGlobalDefault);
 	APPLY_VAL(value, full_maximize, AFullMaximize);
@@ -485,34 +472,6 @@ RImage *get_icon_image(WScreen *scr, const char *winstance, const char *wclass, 
 	file_name = get_icon_filename(winstance, wclass, NULL, True);
 
 	return get_rimage_from_file(scr, file_name, max_size);
-}
-
-int wDefaultGetStartWorkspace(WScreen *scr, const char *instance, const char *class)
-{
-	WMPropList *value;
-	int w;
-	char *tmp;
-
-	if (!ANoTitlebar)
-		init_wdefaults();
-
-	if (!w_global.domain.window_attr->dictionary)
-		return -1;
-
-	value = get_generic_value(instance, class, AStartWorkspace, True);
-
-	if (!value)
-		return -1;
-
-	tmp = getString(AStartWorkspace, value);
-
-	if (!tmp || strlen(tmp) == 0)
-		return -1;
-
-	/* Get the workspace number for the workspace name */
-	w = wGetWorkspaceNumber(scr, tmp);
-
-	return w;
 }
 
 /* Get the name of the Icon File. If default_icon is True, then, default value included */

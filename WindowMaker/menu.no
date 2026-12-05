@@ -106,7 +106,6 @@
 	"Info" END
 	"XTerm" EXEC xterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn fixed
-	"Arbeids-Områder" WORKSPACE_MENU
 	"Applikasjoner" MENU
 		"Grafikk" MENU
 			"Gimp" SHEXEC gimp >/dev/null

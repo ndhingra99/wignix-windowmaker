@@ -32,7 +32,6 @@
         EXEC,
         "rxvt -bg black -fg white"
         ),
-        ("Arbejdsborde", WORKSPACE_MENU),
         (
         "Applikationer",
                 (

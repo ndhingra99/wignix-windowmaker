@@ -105,7 +105,6 @@
 	"XTerm u boji" EXEC nxterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn fixed
 	"Xisp" EXEX xisp
-	"Radni prostori" WORKSPACE_MENU
 	"Programi" MENU
 		"Grafika" MENU
 			"Gimp" SHEXEC gimp >/dev/null

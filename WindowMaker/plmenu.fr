@@ -10,7 +10,6 @@
   ("Démarrer...", SHEXEC, "%a(Démarrer,Tapez une commande à démarrer:)"),
   ("Terminal X", EXEC, "xterm -sb"),
   ("Rxvt", EXEC, "rxvt -bg black -fg white -fn fixed"),
-  ("Bureau", WORKSPACE_MENU),
   ("Applications",
 	("Graphismes",
           ("Gimp", SHEXEC, "gimp >/dev/null"),

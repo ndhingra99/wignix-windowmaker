@@ -60,7 +60,6 @@
 #include "main.h"
 #include "actions.h"
 #include "dock.h"
-#include "workspace.h"
 #include "properties.h"
 #include "misc.h"
 #include "winmenu.h"
@@ -97,7 +96,6 @@ static WDECallbackConvert getPathList;
 static WDECallbackConvert getEnum;
 static WDECallbackConvert getTexture;
 static WDECallbackConvert getWSBackground;
-static WDECallbackConvert getWSSpecificBackground;
 static WDECallbackConvert getFont;
 static WDECallbackConvert getColor;
 static WDECallbackConvert getKeybind;
@@ -108,9 +106,7 @@ static WDECallbackConvert getPropList;
 static WDECallbackUpdate setJustify;
 static WDECallbackUpdate setClearance;
 static WDECallbackUpdate setIfDockPresent;
-static WDECallbackUpdate setClipMergedInDock;
 static WDECallbackUpdate setWrapAppiconsInDock;
-static WDECallbackUpdate setStickyIcons;
 static WDECallbackUpdate setWidgetColor;
 static WDECallbackUpdate setIconTile;
 static WDECallbackUpdate setWinTitleFont;
@@ -123,14 +119,12 @@ static WDECallbackUpdate setFrameBorderWidth;
 static WDECallbackUpdate setFrameBorderColor;
 static WDECallbackUpdate setFrameFocusedBorderColor;
 static WDECallbackUpdate setFrameSelectedBorderColor;
-static WDECallbackUpdate setLargeDisplayFont;
 static WDECallbackUpdate setWTitleColor;
 static WDECallbackUpdate setFTitleBack;
 static WDECallbackUpdate setPTitleBack;
 static WDECallbackUpdate setUTitleBack;
 static WDECallbackUpdate setResizebarBack;
 static WDECallbackUpdate setWorkspaceBack;
-static WDECallbackUpdate setWorkspaceSpecificBack;
 static WDECallbackUpdate setMenuTitleColor;
 static WDECallbackUpdate setMenuTextColor;
 static WDECallbackUpdate setMenuDisabledColor;
@@ -141,7 +135,6 @@ static WDECallbackUpdate setHightlightText;
 static WDECallbackUpdate setKeyGrab;
 static WDECallbackUpdate setDoubleClick;
 static WDECallbackUpdate setIconPosition;
-static WDECallbackUpdate setWorkspaceMapBackground;
 
 static WDECallbackUpdate setClipTitleFont;
 static WDECallbackUpdate setClipTitleColor;
@@ -183,7 +176,6 @@ static WDECallbackUpdate updateDock;
 #define REFRESH_ICON_TITLE_COLOR (1<<12)
 #define REFRESH_ICON_TITLE_BACK (1<<13)
 
-#define REFRESH_WORKSPACE_MENU	(1<<14)
 
 #define REFRESH_FRAME_BORDER REFRESH_MENU_FONT|REFRESH_WINDOW_FONT
 
@@ -237,8 +229,6 @@ static WOptionEnumeration seMouseButtonActions[] = {
 	{"SelectWindows", WA_SELECT_WINDOWS, 0},
 	{"OpenApplicationsMenu", WA_OPEN_APPMENU, 0},
 	{"OpenWindowListMenu", WA_OPEN_WINLISTMENU, 0},
-	{"MoveToPrevWorkspace", WA_MOVE_PREVWORKSPACE, 0},
-	{"MoveToNextWorkspace", WA_MOVE_NEXTWORKSPACE, 0},
 	{"MoveToPrevWindow", WA_MOVE_PREVWINDOW, 0},
 	{"MoveToNextWindow", WA_MOVE_NEXTWINDOW, 0},
 	{NULL, 0, 0}
@@ -246,7 +236,6 @@ static WOptionEnumeration seMouseButtonActions[] = {
 
 static WOptionEnumeration seMouseWheelActions[] = {
 	{"None", WA_NONE, 0},
-	{"SwitchWorkspaces", WA_SWITCH_WORKSPACES, 0},
 	{"SwitchWindows", WA_SWITCH_WINDOWS, 0},
 	{NULL, 0, 0}
 };
@@ -283,18 +272,6 @@ static WOptionEnumeration seMenuStyles[] = {
 	{"normal", MS_NORMAL, 0},
 	{"singletexture", MS_SINGLE_TEXTURE, 0},
 	{"flat", MS_FLAT, 0},
-	{NULL, 0, 0}
-};
-
-static WOptionEnumeration seDisplayPositions[] = {
-	{"none", WD_NONE, 0},
-	{"center", WD_CENTER, 0},
-	{"top", WD_TOP, 0},
-	{"bottom", WD_BOTTOM, 0},
-	{"topleft", WD_TOPLEFT, 0},
-	{"topright", WD_TOPRIGHT, 0},
-	{"bottomleft", WD_BOTTOMLEFT, 0},
-	{"bottomright", WD_BOTTOMRIGHT, 0},
 	{NULL, 0, 0}
 };
 
@@ -346,12 +323,8 @@ WDefaultEntry staticOptionList[] = {
 	    NULL, getBool, setIfDockPresent, NULL, NULL},
 	{"DisableDrawers", "NO", (void *)WM_DRAWER,
 	    NULL, getBool, setIfDockPresent, NULL, NULL},
-	{"ClipMergedInDock", "NO", NULL,
-	    NULL, getBool, setClipMergedInDock, NULL, NULL},
 	{"DisableMiniwindows", "NO", NULL,
 	    &wPreferences.disable_miniwindows, getBool, NULL, NULL, NULL},
-	{"EnableWorkspacePager", "NO", NULL,
-	    &wPreferences.enable_workspace_pager, getBool, NULL, NULL, NULL},
 	{"SwitchPanelIconSize", "64", NULL,
 	    &wPreferences.switch_panel_icon_size, getInt, NULL, NULL, NULL},
 };
@@ -399,18 +372,10 @@ WDefaultEntry optionList[] = {
 	    &wPreferences.circ_raise, getBool, NULL, NULL, NULL},
 	{"Superfluous", "YES", NULL,
 	    &wPreferences.superfluous, getBool, NULL, NULL, NULL},
-	{"AdvanceToNewWorkspace", "NO", NULL,
-	    &wPreferences.ws_advance, getBool, NULL, NULL, NULL},
-	{"CycleWorkspaces", "NO", NULL,
-	    &wPreferences.ws_cycle, getBool, NULL, NULL, NULL},
-	{"WorkspaceNameDisplayPosition", "center", seDisplayPositions,
-	    &wPreferences.workspace_name_display_position, getEnum, NULL, NULL, NULL},
 	{"WorkspaceBorder", "None", seWorkspaceBorder,
 	    &wPreferences.workspace_border_position, getEnum, updateUsableArea, NULL, NULL},
 	{"WorkspaceBorderSize", "0", NULL,
 	    &wPreferences.workspace_border_size, getInt, updateUsableArea, NULL, NULL},
-	{"StickyIcons", "NO", NULL,
-	    &wPreferences.sticky_icons, getBool, setStickyIcons, NULL, NULL},
 	{"SaveSessionOnExit", "NO", NULL,
 	    &wPreferences.save_session_on_exit, getBool, NULL, NULL, NULL},
 	{"WrapMenus", "NO", NULL,
@@ -445,8 +410,6 @@ WDefaultEntry optionList[] = {
 	    &wPreferences.align_menus, getBool, NULL, NULL, NULL},
 	{"ViKeyMenus", "NO", NULL,
 	    &wPreferences.vi_key_menus, getBool, NULL, NULL, NULL},
-	{"OpenTransientOnOwnerWorkspace", "NO", NULL,
-	    &wPreferences.open_transients_with_parent, getBool, NULL, NULL, NULL},
 	{"WindowPlacement", "auto", sePlacements,
 	    &wPreferences.window_placement, getEnum, NULL, NULL, NULL},
 	{"IgnoreFocusClick", "NO", NULL,
@@ -461,8 +424,6 @@ WDefaultEntry optionList[] = {
 	    &wPreferences.opaque_move_resize_keyboard, getBool, NULL, NULL, NULL},
 	{"DisableAnimations", "NO", NULL,
 	    &wPreferences.no_animations, getBool, NULL, NULL, NULL},
-	{"DontLinkWorkspaces", "YES", NULL,
-	    &wPreferences.no_autowrap, getBool, NULL, NULL, NULL},
 	{"WindowSnapping", "NO", NULL,
 	    &wPreferences.window_snapping, getBool, NULL, NULL, NULL},
 	{"SnapEdgeDetect", "1", NULL,
@@ -541,11 +502,6 @@ WDefaultEntry optionList[] = {
 	    &wPreferences.menu_style, getEnum, setMenuStyle, NULL, NULL},
 	{"WidgetColor", "(solid, gray)", NULL,
 	    NULL, getTexture, setWidgetColor, NULL, NULL},
-	{"WorkspaceSpecificBack", "()", NULL,
-	    NULL, getWSSpecificBackground, setWorkspaceSpecificBack, NULL, NULL},
-	/* WorkspaceBack must come after WorkspaceSpecificBack or
-	 * WorkspaceBack won't know WorkspaceSpecificBack was also
-	 * specified and 2 copies of wmsetbg will be launched */
 	{"WorkspaceBack", "(solid, \"rgb:50/50/75\")", NULL,
 	    NULL, getWSBackground, setWorkspaceBack, NULL, NULL},
 	{"SmoothWorkspaceBack", "NO", NULL,
@@ -580,8 +536,6 @@ WDefaultEntry optionList[] = {
 	    NULL, getFont, setClipTitleFont, NULL, NULL},
 	{"ShowClipTitle", "YES", NULL,
 		&wPreferences.show_clip_title, getBool, NULL, NULL, NULL},
-	{"LargeDisplayFont", DEF_WORKSPACE_NAME_FONT, NULL,
-	    NULL, getFont, setLargeDisplayFont, NULL, NULL},
 	{"HighlightColor", "white", NULL,
 	    NULL, getColor, setHightlight, NULL, NULL},
 	{"HighlightTextColor", "black", NULL,
@@ -630,8 +584,6 @@ WDefaultEntry optionList[] = {
 	    NULL, getColor, setFrameFocusedBorderColor, NULL, NULL},
 	{"FrameSelectedBorderColor", "white", NULL,
 	    NULL, getColor, setFrameSelectedBorderColor, NULL, NULL},
-	{"WorkspaceMapBack", "(solid, black)", NULL,
-	    NULL, getTexture, setWorkspaceMapBackground, NULL, NULL},
 
 	/* keybindings */
 
@@ -687,8 +639,6 @@ WDefaultEntry optionList[] = {
 	    NULL, getKeybind, setKeyGrab, NULL, NULL},
 	{"KeepAtBottomKey", "None", (void *)WKBD_KEEP_AT_BOTTOM,
 	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"OmnipresentKey", "None", (void *)WKBD_OMNIPRESENT,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
 	{"RaiseKey", "Mod1+Up", (void *)WKBD_RAISE,
 	    NULL, getKeybind, setKeyGrab, NULL, NULL},
 	{"LowerKey", "Mod1+Down", (void *)WKBD_LOWER,
@@ -699,8 +649,6 @@ WDefaultEntry optionList[] = {
 	    NULL, getKeybind, setKeyGrab, NULL, NULL},
 	{"SelectKey", "None", (void *)WKBD_SELECT,
 	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"WorkspaceMapKey", "None", (void *)WKBD_WORKSPACEMAP,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
 	{"FocusNextKey", "Mod1+Tab", (void *)WKBD_FOCUSNEXT,
 	    NULL, getKeybind, setKeyGrab, NULL, NULL},
 	{"FocusPrevKey", "Mod1+Shift+Tab", (void *)WKBD_FOCUSPREV,
@@ -708,66 +656,6 @@ WDefaultEntry optionList[] = {
 	{"GroupNextKey", "None", (void *)WKBD_GROUPNEXT,
 	    NULL, getKeybind, setKeyGrab, NULL, NULL},
 	{"GroupPrevKey", "None", (void *)WKBD_GROUPPREV,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"NextWorkspaceKey", "Mod1+Control+Right", (void *)WKBD_NEXTWORKSPACE,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"PrevWorkspaceKey", "Mod1+Control+Left", (void *)WKBD_PREVWORKSPACE,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"LastWorkspaceKey", "None", (void *)WKBD_LASTWORKSPACE,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"NextWorkspaceLayerKey", "None", (void *)WKBD_NEXTWSLAYER,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"PrevWorkspaceLayerKey", "None", (void *)WKBD_PREVWSLAYER,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"Workspace1Key", "Mod1+1", (void *)WKBD_WORKSPACE1,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"Workspace2Key", "Mod1+2", (void *)WKBD_WORKSPACE2,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"Workspace3Key", "Mod1+3", (void *)WKBD_WORKSPACE3,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"Workspace4Key", "Mod1+4", (void *)WKBD_WORKSPACE4,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"Workspace5Key", "Mod1+5", (void *)WKBD_WORKSPACE5,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"Workspace6Key", "Mod1+6", (void *)WKBD_WORKSPACE6,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"Workspace7Key", "Mod1+7", (void *)WKBD_WORKSPACE7,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"Workspace8Key", "Mod1+8", (void *)WKBD_WORKSPACE8,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"Workspace9Key", "Mod1+9", (void *)WKBD_WORKSPACE9,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"Workspace10Key", "Mod1+0", (void *)WKBD_WORKSPACE10,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToWorkspace1Key", "None", (void *)WKBD_MOVE_WORKSPACE1,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToWorkspace2Key", "None", (void *)WKBD_MOVE_WORKSPACE2,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToWorkspace3Key", "None", (void *)WKBD_MOVE_WORKSPACE3,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToWorkspace4Key", "None", (void *)WKBD_MOVE_WORKSPACE4,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToWorkspace5Key", "None", (void *)WKBD_MOVE_WORKSPACE5,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToWorkspace6Key", "None", (void *)WKBD_MOVE_WORKSPACE6,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToWorkspace7Key", "None", (void *)WKBD_MOVE_WORKSPACE7,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToWorkspace8Key", "None", (void *)WKBD_MOVE_WORKSPACE8,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToWorkspace9Key", "None", (void *)WKBD_MOVE_WORKSPACE9,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToWorkspace10Key", "None", (void *)WKBD_MOVE_WORKSPACE10,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToNextWorkspaceKey", "None", (void *)WKBD_MOVE_NEXTWORKSPACE,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToPrevWorkspaceKey", "None", (void *)WKBD_MOVE_PREVWORKSPACE,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToLastWorkspaceKey", "None", (void *)WKBD_MOVE_LASTWORKSPACE,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToNextWorkspaceLayerKey", "None", (void *)WKBD_MOVE_NEXTWSLAYER,
-	    NULL, getKeybind, setKeyGrab, NULL, NULL},
-	{"MoveToPrevWorkspaceLayerKey", "None", (void *)WKBD_MOVE_PREVWSLAYER,
 	    NULL, getKeybind, setKeyGrab, NULL, NULL},
 	{"WindowShortcut1Key", "None", (void *)WKBD_WINDOW1,
 	    NULL, getKeybind, setKeyGrab, NULL, NULL},
@@ -1177,7 +1065,6 @@ void wReadDefaults(WScreen * scr, WMPropList * new_dict)
 	WMPropList *plvalue, *old_value;
 	WDefaultEntry *entry;
 	unsigned int i;
-	int update_workspace_back = 0;	/* kluge :/ */
 	unsigned int needs_refresh;
 	void *tdata;
 	WMPropList *old_dict = (w_global.domain.wmaker->dictionary != new_dict ? w_global.domain.wmaker->dictionary : NULL);
@@ -1211,27 +1098,13 @@ void wReadDefaults(WScreen * scr, WMPropList * new_dict)
 		} else if (!WMIsPropListEqualTo(plvalue, old_value)) {
 			/* value has changed */
 		} else {
-			if (strcmp(entry->key, "WorkspaceBack") == 0
-			    && update_workspace_back && scr->flags.backimage_helper_launched) {
-			} else {
-				/* value was not changed since last time */
-				continue;
-			}
+			/* value was not changed since last time */
+			continue;
 		}
 
 		if (plvalue) {
 			/* convert data */
 			if ((*entry->convert) (scr, entry, plvalue, entry->addr, &tdata)) {
-				/*
-				 * If the WorkspaceSpecificBack data has been changed
-				 * so that the helper will be launched now, we must be
-				 * sure to send the default background texture config
-				 * to the helper.
-				 */
-				if (strcmp(entry->key, "WorkspaceSpecificBack") == 0 &&
-				    !scr->flags.backimage_helper_launched)
-					update_workspace_back = 1;
-
 				if (entry->update)
 					needs_refresh |= (*entry->update) (scr, entry, tdata, entry->extra_data);
 
@@ -1287,17 +1160,6 @@ void wReadDefaults(WScreen * scr, WMPropList * new_dict)
 		}
 		if (needs_refresh & REFRESH_ICON_TILE)
 			WMPostNotificationName(WNIconTileSettingsChanged, NULL, NULL);
-
-		if (needs_refresh & REFRESH_WORKSPACE_MENU) {
-			if (scr->workspace_menu)
-				wWorkspaceMenuUpdate(scr, scr->workspace_menu);
-			if (scr->clip_ws_menu)
-				wWorkspaceMenuUpdate(scr, scr->clip_ws_menu);
-			if (scr->workspace_submenu)
-				scr->workspace_submenu->flags.realized = 0;
-			if (scr->clip_submenu)
-				scr->clip_submenu->flags.realized = 0;
-		}
 	}
 
 	/* WigNix: the application icon row is fixed, so these are not settings.
@@ -1326,7 +1188,7 @@ void wDefaultUpdateIcons(WScreen *scr)
 		aicon = aicon->next;
 	}
 
-	if (!wPreferences.flags.noclip || wPreferences.flags.clip_merged_in_dock)
+	if (!wPreferences.flags.noclip)
 		wClipIconPaint(scr->clip_icon);
 
 	for (dc = scr->drawers; dc != NULL; dc = dc->next)
@@ -2071,64 +1933,6 @@ static int getWSBackground(WScreen * scr, WDefaultEntry * entry, WMPropList * va
 	return True;
 }
 
-static int
-getWSSpecificBackground(WScreen * scr, WDefaultEntry * entry, WMPropList * value, void *addr, void **ret)
-{
-	WMPropList *elem;
-	int nelem;
-	int changed = 0;
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) scr;
-	(void) addr;
-
- again:
-	if (!WMIsPLArray(value)) {
-		wwarning(_("Wrong option format for key \"%s\". Should be %s."),
-			 "WorkspaceSpecificBack", "an array of textures");
-		if (changed == 0) {
-			value = entry->plvalue;
-			changed = 1;
-			wwarning(_("using default \"%s\" instead"), entry->default_value);
-			goto again;
-		}
-		return False;
-	}
-
-	/* only do basic error checking and verify for None texture */
-
-	nelem = WMGetPropListItemCount(value);
-	if (nelem > 0) {
-		while (nelem--) {
-			elem = WMGetFromPLArray(value, nelem);
-			if (!elem || !WMIsPLArray(elem)) {
-				wwarning(_("Wrong type for background of workspace %i. Should be a texture."),
-					 nelem);
-			}
-		}
-	}
-
-	*ret = WMRetainPropList(value);
-
-#ifdef notworking
-	/*
-	 * Kluge to force wmsetbg helper to set the default background.
-	 * If the WorkspaceSpecificBack is changed once wmaker has started,
-	 * the WorkspaceBack won't be sent to the helper, unless the user
-	 * changes its value too. So, we must force this by removing the
-	 * value from the defaults DB.
-	 */
-	if (!scr->flags.backimage_helper_launched && !scr->flags.startup) {
-		WMPropList *key = WMCreatePLString("WorkspaceBack");
-
-		WMRemoveFromPLDictionary(w_global.domain.wmaker->dictionary, key);
-
-		WMReleasePropList(key);
-	}
-#endif
-	return True;
-}
-
 static int getFont(WScreen * scr, WDefaultEntry * entry, WMPropList * value, void *addr, void **ret)
 {
 	static WMFont *font;
@@ -2584,20 +2388,6 @@ static int setIfDockPresent(WScreen * scr, WDefaultEntry * entry, void *tdata, v
 	return 0;
 }
 
-static int setClipMergedInDock(WScreen *scr, WDefaultEntry *entry, void *tdata, void *foo)
-{
-	char *flag = tdata;
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) scr;
-	(void) entry;
-	(void) foo;
-
-	wPreferences.flags.clip_merged_in_dock = *flag;
-	wPreferences.flags.noclip = wPreferences.flags.noclip || *flag;
-	return 0;
-}
-
 static int setWrapAppiconsInDock(WScreen *scr, WDefaultEntry *entry, void *tdata, void *foo)
 {
 	char *flag = tdata;
@@ -2608,20 +2398,6 @@ static int setWrapAppiconsInDock(WScreen *scr, WDefaultEntry *entry, void *tdata
 	(void) foo;
 
 	wPreferences.flags.wrap_appicons_in_dock = *flag;
-	return 0;
-}
-
-static int setStickyIcons(WScreen * scr, WDefaultEntry * entry, void *bar, void *foo)
-{
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) entry;
-	(void) bar;
-	(void) foo;
-
-	if (scr->workspaces) {
-		wWorkspaceForceChange(scr, scr->current_workspace);
-		wArrangeIcons(scr, False);
-	}
 	return 0;
 }
 
@@ -2656,13 +2432,6 @@ static int setIconTile(WScreen * scr, WDefaultEntry * entry, void *tdata, void *
 
 	/* put the icon in the noticeboard hint */
 	PropSetIconTileHint(scr, img);
-
-	if (!wPreferences.flags.noclip || wPreferences.flags.clip_merged_in_dock) {
-		if (scr->clip_tile) {
-			RReleaseImage(scr->clip_tile);
-		}
-		scr->clip_tile = wClipMakeTile(img);
-	}
 
 	if (!wPreferences.flags.nodrawer) {
 		if (scr->drawer_tile) {
@@ -2771,23 +2540,6 @@ static int setClipTitleFont(WScreen * scr, WDefaultEntry * entry, void *tdata, v
 	scr->clip_title_font = font;
 
 	return REFRESH_ICON_FONT;
-}
-
-static int setLargeDisplayFont(WScreen *scr, WDefaultEntry *entry, void *tdata, void *foo)
-{
-	WMFont *font = tdata;
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) scr;
-	(void) entry;
-	(void) foo;
-
-	if (scr->workspace_name_font)
-		WMReleaseFont(scr->workspace_name_font);
-
-	scr->workspace_name_font = font;
-
-	return 0;
 }
 
 static int setHightlight(WScreen * scr, WDefaultEntry * entry, void *tdata, void *foo)
@@ -3025,55 +2777,6 @@ static int setFrameSelectedBorderColor(WScreen * scr, WDefaultEntry * entry, voi
 	return REFRESH_FRAME_BORDER;
 }
 
-static int setWorkspaceSpecificBack(WScreen * scr, WDefaultEntry * entry, void *tdata, void *bar)
-{
-	WMPropList *value = tdata;
-	WMPropList *val;
-	char *str;
-	int i;
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) entry;
-	(void) bar;
-
-	if (scr->flags.backimage_helper_launched) {
-		if (WMGetPropListItemCount(value) == 0) {
-			SendHelperMessage(scr, 'C', 0, NULL);
-			SendHelperMessage(scr, 'K', 0, NULL);
-
-			WMReleasePropList(value);
-			return 0;
-		}
-	} else {
-		if (WMGetPropListItemCount(value) == 0)
-			return 0;
-
-		if (!start_bg_helper(scr)) {
-			WMReleasePropList(value);
-			return 0;
-		}
-
-		SendHelperMessage(scr, 'P', -1, wPreferences.pixmap_path);
-	}
-
-	for (i = 0; i < WMGetPropListItemCount(value); i++) {
-		val = WMGetFromPLArray(value, i);
-		if (val && WMIsPLArray(val) && WMGetPropListItemCount(val) > 0) {
-			str = WMGetPropListDescription(val, False);
-
-			SendHelperMessage(scr, 'S', i + 1, str);
-
-			wfree(str);
-		} else {
-			SendHelperMessage(scr, 'U', i + 1, NULL);
-		}
-	}
-	sleep(1);
-
-	WMReleasePropList(value);
-	return 0;
-}
-
 static int setWorkspaceBack(WScreen * scr, WDefaultEntry * entry, void *tdata, void *bar)
 {
 	WMPropList *value = tdata;
@@ -3082,23 +2785,7 @@ static int setWorkspaceBack(WScreen * scr, WDefaultEntry * entry, void *tdata, v
 	(void) entry;
 	(void) bar;
 
-	if (scr->flags.backimage_helper_launched) {
-		char *str;
-
-		if (WMGetPropListItemCount(value) == 0) {
-			SendHelperMessage(scr, 'U', 0, NULL);
-		} else {
-			/* set the default workspace background to this one */
-			str = WMGetPropListDescription(value, False);
-			if (str) {
-				SendHelperMessage(scr, 'S', 0, str);
-				wfree(str);
-				SendHelperMessage(scr, 'C', scr->current_workspace + 1, NULL);
-			} else {
-				SendHelperMessage(scr, 'U', 0, NULL);
-			}
-		}
-	} else if (WMGetPropListItemCount(value) > 0) {
+	if (WMGetPropListItemCount(value) > 0) {
 		char *text;
 		char *dither;
 		int len;
@@ -3260,14 +2947,6 @@ static int setKeyGrab(WScreen * scr, WDefaultEntry * entry, void *tdata, void *e
 		wwin = wwin->prev;
 	}
 
-	/* do we need to update window menus? */
-	if (widx >= WKBD_WORKSPACE1 && widx <= WKBD_WORKSPACE10)
-		return REFRESH_WORKSPACE_MENU;
-	if (widx == WKBD_LASTWORKSPACE)
-		return REFRESH_WORKSPACE_MENU;
-	if (widx >= WKBD_MOVE_WORKSPACE1 && widx <= WKBD_MOVE_WORKSPACE10)
-		return REFRESH_WORKSPACE_MENU;
-
 	return 0;
 }
 
@@ -3294,22 +2973,6 @@ static int updateUsableArea(WScreen * scr, WDefaultEntry * entry, void *bar, voi
 	wScreenUpdateUsableArea(scr);
 
 	return 0;
-}
-
-static int setWorkspaceMapBackground(WScreen *scr, WDefaultEntry *entry, void *tdata, void *foo)
-{
-	WTexture **texture = tdata;
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) entry;
-	(void) foo;
-
-	if (wPreferences.wsmbackTexture)
-		wTextureDestroy(scr, wPreferences.wsmbackTexture);
-
-	wPreferences.wsmbackTexture = *texture;
-
-	return REFRESH_WINDOW_TEXTURES;
 }
 
 static int setMenuStyle(WScreen * scr, WDefaultEntry * entry, void *tdata, void *foo)

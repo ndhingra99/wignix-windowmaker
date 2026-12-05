@@ -75,7 +75,6 @@
 #include "client.h"
 #include "session.h"
 #include "framewin.h"
-#include "workspace.h"
 #include "main.h"
 #include "properties.h"
 #include "application.h"
@@ -90,7 +89,6 @@ static WMPropList *sApplications = NULL;
 static WMPropList *sCommand;
 static WMPropList *sName;
 static WMPropList *sHost;
-static WMPropList *sWorkspace;
 static WMPropList *sShaded;
 static WMPropList *sMiniaturized;
 static WMPropList *sMaximized;
@@ -110,7 +108,6 @@ static void make_keys(void)
 	sCommand = WMCreatePLString("Command");
 	sName = WMCreatePLString("Name");
 	sHost = WMCreatePLString("Host");
-	sWorkspace = WMCreatePLString("Workspace");
 	sShaded = WMCreatePLString("Shaded");
 	sMiniaturized = WMCreatePLString("Miniaturized");
 	sMaximized = WMCreatePLString("Maximized");
@@ -191,7 +188,7 @@ static WMPropList *makeWindowState(WWindow * wwin, WApplication * wapp)
 	int i;
 	unsigned mask;
 	char *class, *instance, *command = NULL, buffer[512];
-	WMPropList *win_state, *cmd, *name, *workspace;
+	WMPropList *win_state, *cmd, *name;
 	WMPropList *shaded, *miniaturized, *maximized, *hidden, *geometry;
 	WMPropList *dock, *shortcut;
 
@@ -221,7 +218,6 @@ static WMPropList *makeWindowState(WWindow * wwin, WApplication * wapp)
 
 		name = WMCreatePLString(buffer);
 		cmd = WMCreatePLString(command);
-		workspace = WMCreatePLString(scr->workspaces[wwin->frame->workspace]->name);
 
 		shaded = wwin->flags.shaded ? sYes : sNo;
 		miniaturized = wwin->flags.miniaturized ? sYes : sNo;
@@ -243,7 +239,6 @@ static WMPropList *makeWindowState(WWindow * wwin, WApplication * wapp)
 
 		win_state = WMCreatePLDictionary(sName, name,
 						 sCommand, cmd,
-						 sWorkspace, workspace,
 						 sShaded, shaded,
 						 sMiniaturized, miniaturized,
 						 sMaximized, maximized,
@@ -252,24 +247,15 @@ static WMPropList *makeWindowState(WWindow * wwin, WApplication * wapp)
 
 		WMReleasePropList(name);
 		WMReleasePropList(cmd);
-		WMReleasePropList(workspace);
 		WMReleasePropList(maximized);
 		WMReleasePropList(geometry);
 		WMReleasePropList(shortcut);
 		if (wapp && wapp->app_icon && wapp->app_icon->dock) {
-			int i;
 			char *name = NULL;
 			if (wapp->app_icon->dock == scr->dock)
 				name = "Dock";
-
-			/* Try the clips */
-			if (name == NULL) {
-				for (i = 0; i < scr->workspace_count; i++)
-					if (scr->workspaces[i]->clip == wapp->app_icon->dock)
-						break;
-				if (i < scr->workspace_count)
-					name = scr->workspaces[i]->name;
-			}
+			else if (wapp->app_icon->dock == scr->clip)
+				name = "Clip";
 			/* Try the drawers */
 			if (name == NULL) {
 				WDrawerChain *dc;
@@ -301,7 +287,7 @@ static WMPropList *makeWindowState(WWindow * wwin, WApplication * wapp)
 void wSessionSaveState(WScreen * scr)
 {
 	WWindow *wwin = scr->focused_window;
-	WMPropList *win_info, *wks;
+	WMPropList *win_info;
 	WMPropList *list = NULL;
 	WMArray *wapp_list = NULL;
 
@@ -344,10 +330,6 @@ void wSessionSaveState(WScreen * scr)
 	WMPutInPLDictionary(scr->session_state, sApplications, list);
 	WMReleasePropList(list);
 
-	wks = WMCreatePLString(scr->workspaces[scr->current_workspace]->name);
-	WMPutInPLDictionary(scr->session_state, sWorkspace, wks);
-	WMReleasePropList(wks);
-
 	WMFreeArray(wapp_list);
 }
 
@@ -359,7 +341,6 @@ void wSessionClearState(WScreen * scr)
 		return;
 
 	WMRemoveFromPLDictionary(scr->session_state, sApplications);
-	WMRemoveFromPLDictionary(scr->session_state, sWorkspace);
 }
 
 static pid_t execCommand(WScreen *scr, char *command)
@@ -396,30 +377,11 @@ static pid_t execCommand(WScreen *scr, char *command)
 	return pid;
 }
 
-static WSavedState *getWindowState(WScreen * scr, WMPropList * win_state)
+static WSavedState *getWindowState(WMPropList * win_state)
 {
 	WSavedState *state = wmalloc(sizeof(WSavedState));
 	WMPropList *value;
-	char *tmp;
 	unsigned mask;
-	int i;
-
-	state->workspace = -1;
-	value = WMGetFromPLDictionary(win_state, sWorkspace);
-	if (value && WMIsPLString(value)) {
-		tmp = WMGetFromPLString(value);
-		if (sscanf(tmp, "%i", &state->workspace) != 1) {
-			state->workspace = -1;
-			for (i = 0; i < scr->workspace_count; i++) {
-				if (strcmp(scr->workspaces[i]->name, tmp) == 0) {
-					state->workspace = i;
-					break;
-				}
-			}
-		} else {
-			state->workspace--;
-		}
-	}
 
 	value = WMGetFromPLDictionary(win_state, sShaded);
 	if (value != NULL)
@@ -513,7 +475,7 @@ void wSessionRestoreState(WScreen *scr)
 		if (!instance && !class)
 			continue;
 
-		state = getWindowState(scr, win_info);
+		state = getWindowState(win_info);
 
 		dock = NULL;
 		value = WMGetFromPLDictionary(win_info, sDock);
@@ -522,15 +484,8 @@ void wSessionRestoreState(WScreen *scr)
 				if (!strcasecmp(tmp, "DOCK"))
 					dock = scr->dock;
 
-				/* Try the clips */
-				if (dock == NULL) {
-					for (j = 0; j < scr->workspace_count; j++) {
-						if (strcmp(scr->workspaces[j]->name, tmp) == 0) {
-							dock = scr->workspaces[j]->clip;
-							break;
-						}
-					}
-				}
+				else if (!strcasecmp(tmp, "CLIP"))
+					dock = scr->clip;
 				if (dock == NULL) // Try the drawers
 				{
 					WDrawerChain *dc;
@@ -546,8 +501,8 @@ void wSessionRestoreState(WScreen *scr)
 			} else {
 				if (n == 0) {
 					dock = scr->dock;
-				} else if (n > 0 && n <= scr->workspace_count) {
-					dock = scr->workspaces[n - 1]->clip;
+				} else if (n == 1) {
+					dock = scr->clip;
 				}
 			}
 		}
@@ -583,34 +538,3 @@ void wSessionRestoreState(WScreen *scr)
 	WMPLSetCaseSensitive(False);
 }
 
-void wSessionRestoreLastWorkspace(WScreen * scr)
-{
-	WMPropList *wks;
-	int w;
-	char *value;
-
-	make_keys();
-
-	if (!scr->session_state)
-		return;
-
-	WMPLSetCaseSensitive(True);
-
-	wks = WMGetFromPLDictionary(scr->session_state, sWorkspace);
-	if (!wks || !WMIsPLString(wks))
-		return;
-
-	value = WMGetFromPLString(wks);
-
-	if (!value)
-		return;
-
-	/* clean up */
-	WMPLSetCaseSensitive(False);
-
-	/* Get the workspace number for the workspace name */
-	w = wGetWorkspaceNumber(scr, value);
-
-	if (w != scr->current_workspace && w < scr->workspace_count)
-		wWorkspaceChange(scr, w);
-}

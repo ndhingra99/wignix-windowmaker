@@ -268,9 +268,6 @@ static void icon_update_pixmap(WIcon *icon, RImage *image)
 	case TILE_NORMAL:
 		tile = RCloneImage(scr->icon_tile);
 		break;
-	case TILE_CLIP:
-		tile = RCloneImage(scr->clip_tile);
-		break;
 	case TILE_DRAWER:
 		tile = RCloneImage(scr->drawer_tile);
 		break;

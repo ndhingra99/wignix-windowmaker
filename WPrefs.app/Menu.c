@@ -37,7 +37,6 @@ typedef enum {
 	PipeInfo,
 	PLPipeInfo,
 	DirectoryInfo,
-	WSMenuInfo,
 	WWindowListInfo,
 	LastInfo
 } InfoType;
@@ -399,7 +398,6 @@ static void createPanel(_Panel * p)
 		panel->markerPix[PipeInfo] = pixm;
 		panel->markerPix[PLPipeInfo] = pixm;
 		panel->markerPix[DirectoryInfo] = pixm;
-		panel->markerPix[WSMenuInfo] = pixm;
 		panel->markerPix[WWindowListInfo] = pixm;
 
 		XFreeGC(dpy, gc);
@@ -433,7 +431,6 @@ static void createPanel(_Panel * p)
 		putNewItem(panel, pad, PipeInfo, _("Generated Submenu"));
 		putNewItem(panel, pad, PLPipeInfo, _("Generated PL Menu"));
 		putNewItem(panel, pad, DirectoryInfo, _("Directory Contents"));
-		putNewItem(panel, pad, WSMenuInfo, _("Workspace Menu"));
 		putNewItem(panel, pad, WWindowListInfo, _("Window List Menu"));
 
 		panel->itemPad[0] = pad;
@@ -1014,8 +1011,6 @@ static ItemData *parseCommand(WMPropList * item)
 			data->type = PLPipeInfo;
 			data->param.pipe.command = wtrimspace(p + 1);
 		}
-	} else if (strcmp(command, "WORKSPACE_MENU") == 0) {
-		data->type = WSMenuInfo;
 	} else if (strcmp(command, "WINDOWS_MENU") == 0) {
 		data->type = WWindowListInfo;
 	} else {
@@ -1093,10 +1088,6 @@ static void updateFrameTitle(_Panel * panel, const char *title, InfoType type)
 
 		case DirectoryInfo:
 			tmp = wstrconcat(title, _(": Directory Contents Menu"));
-			break;
-
-		case WSMenuInfo:
-			tmp = wstrconcat(title, _(": Open Workspaces Submenu"));
 			break;
 
 		case WWindowListInfo:
@@ -1404,9 +1395,6 @@ static void menuItemSelected(WEditMenuDelegate * delegate, WEditMenu * menu, WEd
 			WMSetButtonSelected(panel->dstripB, data->param.directory.stripExt);
 			break;
 
-		case WSMenuInfo:
-			break;
-
 		default:
 			break;
 		}
@@ -1710,10 +1698,6 @@ static WMPropList *processData(const char *title, ItemData * data)
 			WMAddToPLArray(item, WMCreatePLString(tmp));
 			wfree(tmp);
 		}
-		break;
-
-	case WSMenuInfo:
-		WMAddToPLArray(item, WMCreatePLString("WORKSPACE_MENU"));
 		break;
 
 	case WWindowListInfo:

@@ -51,7 +51,6 @@
 	"Informazioni" END
 	"XTerm" SHEXEC xterm -sb || color-xterm -sb || xterm -sb
 	"XJed"	EXEC xjed
-	"Area di lavoro" WORKSPACE_MENU
 	"Applicazioni" MENU
 		"Grafica" MENU
 			"Gimp" EXEC gimp

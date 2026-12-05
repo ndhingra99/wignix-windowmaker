@@ -40,7 +40,6 @@
 #include "keybind.h"
 #include "misc.h"
 #include "framewin.h"
-#include "workspace.h"
 #include "winspector.h"
 #include "dialog.h"
 #include "stacking.h"
@@ -49,7 +48,6 @@
 #include "winmenu.h"
 
 
-static WMenu *makeWorkspaceMenu(WScreen *scr);
 static WMenu *makeOptionsMenu(WScreen *scr);
 static WMenu *makeMaximizeMenu(WScreen *scr);
 
@@ -69,7 +67,6 @@ enum
 	MC_HIDE,
 	MC_MOVERESIZE,
 	MC_SELECT,
-	MC_CHANGEWKSPC,
 	MC_PROPERTIES,
 	MC_OPTIONS,
 	MC_RELAUNCH,
@@ -88,7 +85,6 @@ static const struct {
 	[MC_HIDE]        = { N_("Hide"), NULL },
 	[MC_MOVERESIZE]  = { N_("Resize/Move"), NULL },
 	[MC_SELECT]      = { N_("Select"), NULL },
-	[MC_CHANGEWKSPC] = { N_("Move To"), makeWorkspaceMenu },
 	[MC_PROPERTIES]  = { N_("Attributes..."), NULL },
 	[MC_OPTIONS]     = { N_("Options"), makeOptionsMenu },
 	[MC_RELAUNCH]    = { N_("Launch"), NULL },
@@ -105,14 +101,12 @@ static const struct {
 enum
 {
 	WO_KEEP_ON_TOP,
-	WO_KEEP_AT_BOTTOM,
-	WO_OMNIPRESENT
+	WO_KEEP_AT_BOTTOM
 };
 
 static const char *const menu_options_entries[] = {
 	[WO_KEEP_ON_TOP]    = N_("Keep on top"),
-	[WO_KEEP_AT_BOTTOM] = N_("Keep at bottom"),
-	[WO_OMNIPRESENT]    = N_("Omnipresent")
+	[WO_KEEP_AT_BOTTOM] = N_("Keep at bottom")
 };
 
 /*
@@ -160,10 +154,6 @@ static void execWindowOptionCommand(WMenu * menu, WMenuEntry * entry)
 			ChangeStackingLevel(wwin->frame->core, WMSunkenLevel);
 		else
 			ChangeStackingLevel(wwin->frame->core, WMNormalLevel);
-		break;
-
-	case WO_OMNIPRESENT:
-		wWindowSetOmnipresent(wwin, !wwin->flags.omnipresent);
 		break;
 	}
 }
@@ -320,17 +310,6 @@ static void execMenuCommand(WMenu * menu, WMenuEntry * entry)
 	}
 }
 
-static void switchWSCommand(WMenu * menu, WMenuEntry * entry)
-{
-	WWindow *wwin = (WWindow *) entry->clientdata;
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) menu;
-
-	wSelectWindow(wwin, False);
-	wWindowChangeWorkspace(wwin, entry->order);
-}
-
 static void makeShortcutCommand(WMenu * menu, WMenuEntry * entry)
 {
 	WWindow *wwin = (WWindow *) entry->clientdata;
@@ -359,46 +338,6 @@ static void makeShortcutCommand(WMenu * menu, WMenuEntry * entry)
 	wusleep(3000);
 	wSelectWindow(wwin, !wwin->flags.selected);
 	XFlush(dpy);
-}
-
-static void updateWorkspaceMenu(WMenu * menu)
-{
-	WScreen *scr = menu->frame->screen_ptr;
-	char title[MAX_WORKSPACENAME_WIDTH + 1];
-	WMenuEntry *entry;
-	int i;
-
-	for (i = 0; i < scr->workspace_count; i++) {
-		if (i < menu->entry_no) {
-
-			entry = menu->entries[i];
-			if (strcmp(entry->text, scr->workspaces[i]->name) != 0) {
-				wfree(entry->text);
-				strncpy(title, scr->workspaces[i]->name, MAX_WORKSPACENAME_WIDTH);
-				title[MAX_WORKSPACENAME_WIDTH] = 0;
-				menu->entries[i]->text = wstrdup(title);
-				menu->entries[i]->rtext = GetShortcutKey(wKeyBindings[WKBD_MOVE_WORKSPACE1 + i]);
-				menu->flags.realized = 0;
-			}
-		} else {
-			strncpy(title, scr->workspaces[i]->name, MAX_WORKSPACENAME_WIDTH);
-			title[MAX_WORKSPACENAME_WIDTH] = 0;
-
-			entry = wMenuAddCallback(menu, title, switchWSCommand, NULL);
-			entry->rtext = GetShortcutKey(wKeyBindings[WKBD_MOVE_WORKSPACE1 + i]);
-
-			menu->flags.realized = 0;
-		}
-
-		/* workspace shortcut labels */
-		if (i / 10 == scr->current_workspace / 10)
-			entry->rtext = GetShortcutKey(wKeyBindings[WKBD_MOVE_WORKSPACE1 + (i % 10)]);
-		else
-			entry->rtext = NULL;
-	}
-
-	if (!menu->flags.realized)
-		wMenuRealize(menu);
 }
 
 static void updateMakeShortcutMenu(WMenu * menu, WWindow * wwin)
@@ -493,11 +432,6 @@ static void updateOptionsMenu(WMenu * menu, WWindow * wwin)
 	wMenuSetEnabled(smenu, WO_KEEP_AT_BOTTOM, !wwin->flags.miniaturized);
 	smenu->entries[WO_KEEP_AT_BOTTOM]->rtext = GetShortcutKey(wKeyBindings[WKBD_KEEP_AT_BOTTOM]);
 
-	/* omnipresent check */
-	smenu->entries[WO_OMNIPRESENT]->clientdata = wwin;
-	smenu->entries[WO_OMNIPRESENT]->flags.indicator_on = IS_OMNIPRESENT(wwin);
-	smenu->entries[WO_OMNIPRESENT]->rtext = GetShortcutKey(wKeyBindings[WKBD_OMNIPRESENT]);
-
 	smenu->flags.realized = 0;
 	wMenuRealize(smenu);
 }
@@ -514,29 +448,6 @@ static void updateMaximizeMenu(WMenu * menu, WWindow * wwin)
 
 	smenu->flags.realized = 0;
 	wMenuRealize(smenu);
-}
-
-static WMenu *makeWorkspaceMenu(WScreen * scr)
-{
-	WMenu *menu;
-
-	menu = wMenuCreate(scr, NULL, False);
-	if (!menu) {
-		wwarning(_("could not create submenu for window menu"));
-		return NULL;
-	}
-
-	updateWorkspaceMenu(menu);
-
-	/*
-	 * The Workspace Menu is made visible in the screen structure because
-	 * it is updated when there is a change on workspaces. This was done
-	 * to be efficient, avoiding re-generating completely the window menu
-	 * and its sub-menus every time it is needed.
-	 */
-	scr->workspace_submenu = menu;
-
-	return menu;
 }
 
 static WMenu *makeOptionsMenu(WScreen * scr)
@@ -628,7 +539,6 @@ void CloseWindowMenu(WScreen * scr)
 static void updateMenuForWindow(WMenu * menu, WWindow * wwin)
 {
 	WApplication *wapp = wApplicationOf(wwin->main_window);
-	WScreen *scr = wwin->screen_ptr;
 	int i;
 
 	updateOptionsMenu(menu, wwin);
@@ -707,8 +617,6 @@ static void updateMenuForWindow(WMenu * menu, WWindow * wwin)
 		menu->entries[MC_SELECT]->text = text;
 	}
 
-	wMenuSetEnabled(menu, MC_CHANGEWKSPC, !IS_OMNIPRESENT(wwin));
-
 	if (!wwin->flags.inspector_open) {
 		wMenuSetEnabled(menu, MC_PROPERTIES, True);
 	} else {
@@ -731,14 +639,6 @@ static void updateMenuForWindow(WMenu * menu, WWindow * wwin)
 		menu->entries[i]->clientdata = wwin;
 	}
 
-	for (i = 0; i < scr->workspace_submenu->entry_no; i++) {
-		scr->workspace_submenu->entries[i]->clientdata = wwin;
-		if (i == scr->current_workspace)
-			wMenuSetEnabled(scr->workspace_submenu, i, False);
-		else
-			wMenuSetEnabled(scr->workspace_submenu, i, True);
-	}
-
 	menu->flags.realized = 0;
 	wMenuRealize(menu);
 }
@@ -758,8 +658,6 @@ static WMenu *open_window_menu_core(WWindow *wwin)
 		wfree(scr->window_menu->entries[MC_MAXIMIZE]->text);
 		wfree(scr->window_menu->entries[MC_SHADE]->text);
 		wfree(scr->window_menu->entries[MC_SELECT]->text);
-	} else {
-		updateWorkspaceMenu(scr->workspace_submenu);
 	}
 
 	menu = scr->window_menu;
@@ -810,20 +708,13 @@ void OpenWindowMenu(WWindow *wwin, int x, int y, int keyboard)
 
 void OpenWindowMenu2(WWindow *wwin, int x, int y, int keyboard)
 {
-	int i;
 	WMenu *menu;
-	WScreen *scr = wwin->screen_ptr;
 
 	menu = open_window_menu_core(wwin);
 	if (!menu)
 		return;
 
 	/* Specific menu position */
-	for (i = 0; i < scr->workspace_submenu->entry_no; i++) {
-		scr->workspace_submenu->entries[i]->clientdata = wwin;
-		wMenuSetEnabled(scr->workspace_submenu, i, True);
-	}
-
 	x -= menu->frame->core->width / 2;
 
 	/* Common menu position */

@@ -2,15 +2,12 @@ xpmdatadir = $(wprefs_datadir)/xpm
 
 if ICON_EXT_XPM
 dist_xpmdata_DATA = \
-	advancetonewworkspace.xpm \
 	animations.xpm \
 	appearance.xpm \
 	clip.xpm \
 	configs.xpm \
-	cycleworkspaces.xpm \
 	dock.xpm \
 	dockclipdrawersection.xpm \
-	dontlinkworkspaces.xpm \
 	drawer.xpm \
 	ergonomic.xpm \
 	expert.xpm \
@@ -71,7 +68,5 @@ dist_xpmdata_DATA = \
 	tnew.xpm \
 	whandling.xpm \
 	windowfocus.xpm \
-	workspace.xpm \
-	workspacename.xpm \
 	xis.xpm
 endif

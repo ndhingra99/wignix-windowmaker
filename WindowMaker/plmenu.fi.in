@@ -40,7 +40,6 @@
 	EXEC,
 	"rxvt -bg black -fg white -fn fixed"
 	),
-	("Työtilat", WORKSPACE_MENU),
 	(
 	"Sovellukset",
 		(

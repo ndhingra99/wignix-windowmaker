@@ -45,7 +45,6 @@ WPrefs_SOURCES = \
 	TexturePanel.c \
 	TexturePanel.h \
 	WindowHandling.c \
-	Workspace.c \
 	double.c \
 	editmenu.c \
 	editmenu.h \

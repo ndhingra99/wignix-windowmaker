@@ -44,7 +44,6 @@
 #include "dock.h"
 #include "appmenu.h"
 #include "winspector.h"
-#include "workspace.h"
 #include "xinerama.h"
 #include "usermenu.h"
 #include "placement.h"
@@ -162,10 +161,6 @@ void wSetFocusTo(WScreen *scr, WWindow *wwin)
 
 	wasfocused = wwin->flags.focused;
 	napp = wApplicationOf(wwin->main_window);
-
-	/* remember last workspace where the app has been */
-	if (napp)
-		napp->last_workspace = wwin->frame->workspace;
 
 	if (wwin->flags.mapped && !WFLAGP(wwin, no_focusable)) {
 		/* install colormap if colormap mode is lock mode */
@@ -838,17 +833,13 @@ static int overlap_len(int a1, int a2, int b1, int b2)
 	return hi > lo ? hi - lo : 0;
 }
 
-/* The windows a Maximus window must not cover: mapped, on this workspace,
- * neither miniaturized nor hidden. */
+/* The windows a Maximus window must not cover: mapped, neither
+ * miniaturized nor hidden. */
 static Bool is_obstruction(WWindow *wwin, WWindow *tmp)
 {
-	WScreen *scr = wwin->screen_ptr;
-
 	if (tmp == wwin || !tmp->frame || !tmp->flags.mapped)
 		return False;
 	if (tmp->flags.miniaturized || tmp->flags.hidden)
-		return False;
-	if (tmp->frame->workspace != scr->current_workspace && !IS_OMNIPRESENT(tmp))
 		return False;
 	return True;
 }
@@ -1498,7 +1489,9 @@ static int getAnimationGeometry(WWindow *wwin, int *ix, int *iy, int *iw, int *i
 void wIconifyWindow(WWindow *wwin)
 {
 	XWindowAttributes attribs;
-	int present;
+#ifdef USE_ANIMATIONS
+	int ix, iy, iw, ih;
+#endif
 
 	if (!XGetWindowAttributes(dpy, wwin->client_win, &attribs))
 		return; /* the window doesn't exist anymore */
@@ -1518,15 +1511,10 @@ void wIconifyWindow(WWindow *wwin)
 	if (wPreferences.disable_miniwindows && !wwin->flags.net_handle_icon && !wWindowRowIcon(wwin))
 		return;
 
-	present = wwin->frame->workspace == wwin->screen_ptr->current_workspace;
-
-	/* if the window is in another workspace, simplify process */
-	if (present) {
-		/* icon creation may take a while */
-		XGrabPointer(dpy, wwin->screen_ptr->root_win, False,
-			     ButtonMotionMask | ButtonReleaseMask, GrabModeAsync,
-			     GrabModeAsync, None, None, CurrentTime);
-	}
+	/* icon creation may take a while */
+	XGrabPointer(dpy, wwin->screen_ptr->root_win, False,
+		     ButtonMotionMask | ButtonReleaseMask, GrabModeAsync,
+		     GrabModeAsync, None, None, CurrentTime);
 
 	if (!wPreferences.disable_miniwindows && !wwin->flags.net_handle_icon) {
 		/* WigNix: straight into its slot in the bottom row */
@@ -1586,77 +1574,67 @@ void wIconifyWindow(WWindow *wwin)
 	/* unmap transients */
 	unmapTransientsFor(wwin);
 
-	if (present) {
+	XUngrabPointer(dpy, CurrentTime);
 #ifdef USE_ANIMATIONS
-		int ix, iy, iw, ih;
+	/* The wireframe is XORed onto the screen while the window is
+	 * still mapped, so every line inverts the pixels behind it. */
+	if (getAnimationGeometry(wwin, &ix, &iy, &iw, &ih))
+		animateResize(wwin->screen_ptr, wwin->frame_x, wwin->frame_y,
+			      wwin->frame->core->width, wwin->frame->core->height, ix, iy, iw, ih);
 #endif
-		XUngrabPointer(dpy, CurrentTime);
-#ifdef USE_ANIMATIONS
-		/* The wireframe is XORed onto the screen while the window is
-		 * still mapped, so every line inverts the pixels behind it. */
-		if (getAnimationGeometry(wwin, &ix, &iy, &iw, &ih))
-			animateResize(wwin->screen_ptr, wwin->frame_x, wwin->frame_y,
-				      wwin->frame->core->width, wwin->frame->core->height, ix, iy, iw, ih);
-#endif
-		wWindowUnmap(wwin);
-		XSync(dpy, 0);
+	wWindowUnmap(wwin);
+	XSync(dpy, 0);
 
-		if (wPreferences.disable_miniwindows || wwin->flags.net_handle_icon)
-			wClientSetState(wwin, IconicState, None);
-		else
-			wClientSetState(wwin, IconicState, wwin->icon->icon_win);
+	if (wPreferences.disable_miniwindows || wwin->flags.net_handle_icon)
+		wClientSetState(wwin, IconicState, None);
+	else
+		wClientSetState(wwin, IconicState, wwin->icon->icon_win);
 
-		flushExpose();
-	}
+	flushExpose();
 
 	wwin->flags.skip_next_animation = 0;
 
 	if (!wPreferences.disable_miniwindows && !wwin->flags.net_handle_icon) {
-		if (wwin->screen_ptr->current_workspace == wwin->frame->workspace ||
-		    IS_OMNIPRESENT(wwin) || wPreferences.sticky_icons)
-			XMapWindow(dpy, wwin->icon->core->window);
+		XMapWindow(dpy, wwin->icon->core->window);
 
 		AddToStackList(wwin->icon->core);
 		wLowerFrame(wwin->icon->core);
 	}
 
-	if (present) {
-		WWindow *owner = recursiveTransientFor(wwin->screen_ptr->focused_window);
+	WWindow *owner = recursiveTransientFor(wwin->screen_ptr->focused_window);
 
-		/*
-		 * It doesn't seem to be working and causes button event hangup
-		 * when deiconifying a transient window.
-		 setupIconGrabs(wwin->icon);
-		 */
-		if ((wwin->flags.focused || (owner && wwin->client_win == owner->client_win))
-		    && wPreferences.focus_mode == WKF_CLICK) {
-			WWindow *tmp;
+	/*
+	 * It doesn't seem to be working and causes button event hangup
+	 * when deiconifying a transient window.
+	 setupIconGrabs(wwin->icon);
+	 */
+	if ((wwin->flags.focused || (owner && wwin->client_win == owner->client_win))
+	    && wPreferences.focus_mode == WKF_CLICK) {
+		WWindow *tmp;
 
-			tmp = wwin->prev;
-			while (tmp) {
-				if (!WFLAGP(tmp, no_focusable)
-				    && !(tmp->flags.hidden || tmp->flags.miniaturized)
-				    && (wwin->frame->workspace == tmp->frame->workspace))
-					break;
-				tmp = tmp->prev;
-			}
-			wSetFocusTo(wwin->screen_ptr, tmp);
-		} else if (wPreferences.focus_mode != WKF_CLICK) {
-			wSetFocusTo(wwin->screen_ptr, NULL);
+		tmp = wwin->prev;
+		while (tmp) {
+			if (!WFLAGP(tmp, no_focusable)
+			    && !(tmp->flags.hidden || tmp->flags.miniaturized))
+				break;
+			tmp = tmp->prev;
 		}
-#ifdef USE_ANIMATIONS
-		if (!wwin->screen_ptr->flags.startup) {
-			/* Catch up with events not processed while animation was running */
-			Window clientwin = wwin->client_win;
-
-			ProcessPendingEvents();
-
-			/* the window can disappear while ProcessPendingEvents() runs */
-			if (!wWindowFor(clientwin))
-				return;
-		}
-#endif
+		wSetFocusTo(wwin->screen_ptr, tmp);
+	} else if (wPreferences.focus_mode != WKF_CLICK) {
+		wSetFocusTo(wwin->screen_ptr, NULL);
 	}
+#ifdef USE_ANIMATIONS
+	if (!wwin->screen_ptr->flags.startup) {
+		/* Catch up with events not processed while animation was running */
+		Window clientwin = wwin->client_win;
+
+		ProcessPendingEvents();
+
+		/* the window can disappear while ProcessPendingEvents() runs */
+		if (!wWindowFor(clientwin))
+			return;
+	}
+#endif
 
 	/* maybe we want to do this regardless of net_handle_icon
 	 * it seems to me we might break behaviour this way.
@@ -1673,20 +1651,12 @@ void wIconifyWindow(WWindow *wwin)
 
 void wDeiconifyWindow(WWindow *wwin)
 {
-	/* Let's avoid changing workspace while deiconifying */
-	w_global.ignore_workspace_change = True;
+#ifdef USE_ANIMATIONS
+	int ix, iy, iw, ih;
+#endif
 
-	/* we're hiding for show_desktop */
-	int netwm_hidden = wwin->flags.net_show_desktop &&
-	    wwin->frame->workspace != wwin->screen_ptr->current_workspace;
-
-	if (!netwm_hidden)
-		wWindowChangeWorkspace(wwin, wwin->screen_ptr->current_workspace);
-
-	if (!wwin->flags.miniaturized) {
-		w_global.ignore_workspace_change = False;
+	if (!wwin->flags.miniaturized)
 		return;
-	}
 
 	if (wwin->transient_for != None && wwin->transient_for != wwin->screen_ptr->root_win) {
 		WWindow *owner = recursiveTransientFor(wwin);
@@ -1695,50 +1665,43 @@ void wDeiconifyWindow(WWindow *wwin)
 			wDeiconifyWindow(owner);
 			wSetFocusTo(wwin->screen_ptr, wwin);
 			wRaiseFrame(wwin->frame->core);
-			w_global.ignore_workspace_change = False;
 			return;
 		}
 	}
 
 	wwin->flags.miniaturized = 0;
 
-	if (!netwm_hidden && !wwin->flags.shaded)
+	if (!wwin->flags.shaded)
 		wwin->flags.mapped = 1;
 
-	if (!netwm_hidden || wPreferences.sticky_icons) {
-		/* maybe we want to do this regardless of net_handle_icon
-		 * it seems to me we might break behaviour this way.
-		 */
-		if (!wPreferences.disable_miniwindows && !wwin->flags.net_handle_icon
-		    && wwin->icon != NULL) {
-			if (wwin->icon->selected)
-				wIconSelect(wwin->icon);
+	/* maybe we want to do this regardless of net_handle_icon
+	 * it seems to me we might break behaviour this way.
+	 */
+	if (!wPreferences.disable_miniwindows && !wwin->flags.net_handle_icon
+	    && wwin->icon != NULL) {
+		if (wwin->icon->selected)
+			wIconSelect(wwin->icon);
 
-			XUnmapWindow(dpy, wwin->icon->core->window);
-		}
+		XUnmapWindow(dpy, wwin->icon->core->window);
 	}
 
-	/* if the window is in another workspace, do it silently */
-	if (!netwm_hidden) {
 #ifdef USE_ANIMATIONS
-		int ix, iy, iw, ih;
-		if (getAnimationGeometry(wwin, &ix, &iy, &iw, &ih))
-			animateResize(wwin->screen_ptr, ix, iy, iw, ih,
-				      wwin->frame_x, wwin->frame_y,
-				      wwin->frame->core->width, wwin->frame->core->height);
+	if (getAnimationGeometry(wwin, &ix, &iy, &iw, &ih))
+		animateResize(wwin->screen_ptr, ix, iy, iw, ih,
+			      wwin->frame_x, wwin->frame_y,
+			      wwin->frame->core->width, wwin->frame->core->height);
 #endif
-		wwin->flags.skip_next_animation = 0;
-		XGrabServer(dpy);
-		if (!wwin->flags.shaded)
-			XMapWindow(dpy, wwin->client_win);
+	wwin->flags.skip_next_animation = 0;
+	XGrabServer(dpy);
+	if (!wwin->flags.shaded)
+		XMapWindow(dpy, wwin->client_win);
 
-		XMapWindow(dpy, wwin->frame->core->window);
-		wRaiseFrame(wwin->frame->core);
-		if (!wwin->flags.shaded)
-			wClientSetState(wwin, NormalState, None);
+	XMapWindow(dpy, wwin->frame->core->window);
+	wRaiseFrame(wwin->frame->core);
+	if (!wwin->flags.shaded)
+		wClientSetState(wwin, NormalState, None);
 
-		mapTransientsFor(wwin);
-	}
+	mapTransientsFor(wwin);
 
 	if (!wPreferences.disable_miniwindows && wwin->icon != NULL
 	    && !wwin->flags.net_handle_icon) {
@@ -1748,26 +1711,22 @@ void wDeiconifyWindow(WWindow *wwin)
 		wwin->icon = NULL;
 	}
 
-	if (!netwm_hidden) {
-		XUngrabServer(dpy);
+	XUngrabServer(dpy);
 
-		wSetFocusTo(wwin->screen_ptr, wwin);
+	wSetFocusTo(wwin->screen_ptr, wwin);
 
 #ifdef USE_ANIMATIONS
-		if (!wwin->screen_ptr->flags.startup) {
-			/* Catch up with events not processed while animation was running */
-			Window clientwin = wwin->client_win;
+	if (!wwin->screen_ptr->flags.startup) {
+		/* Catch up with events not processed while animation was running */
+		Window clientwin = wwin->client_win;
 
-			ProcessPendingEvents();
+		ProcessPendingEvents();
 
-			/* the window can disappear while ProcessPendingEvents() runs */
-			if (!wWindowFor(clientwin)) {
-				w_global.ignore_workspace_change = False;
-				return;
-			}
-		}
-#endif
+		/* the window can disappear while ProcessPendingEvents() runs */
+		if (!wWindowFor(clientwin))
+			return;
 	}
+#endif
 
 	if (wPreferences.auto_arrange_icons)
 		wArrangeIcons(wwin->screen_ptr, True);
@@ -1775,10 +1734,7 @@ void wDeiconifyWindow(WWindow *wwin)
 	WMPostNotificationName(WMNChangedState, wwin, "iconify");
 
 	/* In case we were shaded and iconified, also unshade */
-	if (!netwm_hidden)
-		wUnshadeWindow(wwin);
-
-	w_global.ignore_workspace_change = False;
+	wUnshadeWindow(wwin);
 }
 
 static void hideWindow(WIcon *icon, int icon_x, int icon_y, WWindow *wwin, int animate)
@@ -1857,8 +1813,7 @@ void wHideAll(WScreen *scr)
 
 	for (i = 0; i < wcount; i++) {
 		wwin = windows[i];
-		if (wwin->frame->workspace == scr->current_workspace
-		    && !(wwin->flags.miniaturized || wwin->flags.hidden)
+		if (!(wwin->flags.miniaturized || wwin->flags.hidden)
 		    && !wwin->flags.internal_window
 		    && !WFLAGP(wwin, no_miniaturizable)
 		   ) {
@@ -1881,7 +1836,6 @@ void wHideOtherApplications(WWindow *awin)
 
 	while (wwin) {
 		if (wwin != awin
-		    && wwin->frame->workspace == awin->screen_ptr->current_workspace
 		    && !(wwin->flags.miniaturized || wwin->flags.hidden)
 		    && !wwin->flags.internal_window
 		    && wGetWindowOfInspectorForWindow(wwin) != awin && !WFLAGP(wwin, no_hide_others)) {
@@ -1980,11 +1934,8 @@ void wHideApplication(WApplication *wapp)
 #endif
 }
 
-static void unhideWindow(WIcon *icon, int icon_x, int icon_y, WWindow *wwin, int animate, int bringToCurrentWS)
+static void unhideWindow(WIcon *icon, int icon_x, int icon_y, WWindow *wwin, int animate)
 {
-	if (bringToCurrentWS)
-		wWindowChangeWorkspace(wwin, wwin->screen_ptr->current_workspace);
-
 	wwin->flags.hidden = 0;
 
 #ifdef USE_ANIMATIONS
@@ -2002,20 +1953,18 @@ static void unhideWindow(WIcon *icon, int icon_x, int icon_y, WWindow *wwin, int
 	(void) animate;
 #endif
 	wwin->flags.skip_next_animation = 0;
-	if (wwin->screen_ptr->current_workspace == wwin->frame->workspace) {
-		XMapWindow(dpy, wwin->client_win);
-		XMapWindow(dpy, wwin->frame->core->window);
-		wClientSetState(wwin, NormalState, None);
-		wwin->flags.mapped = 1;
-		wRaiseFrame(wwin->frame->core);
-	}
+	XMapWindow(dpy, wwin->client_win);
+	XMapWindow(dpy, wwin->frame->core->window);
+	wClientSetState(wwin, NormalState, None);
+	wwin->flags.mapped = 1;
+	wRaiseFrame(wwin->frame->core);
 	if (wwin->flags.inspector_open)
 		wUnhideInspectorForWindow(wwin);
 
 	WMPostNotificationName(WMNChangedState, wwin, "hide");
 }
 
-void wUnhideApplication(WApplication *wapp, Bool miniwindows, Bool bringToCurrentWS)
+void wUnhideApplication(WApplication *wapp, Bool miniwindows)
 {
 	WScreen *scr;
 	WWindow *wlist, *next;
@@ -2046,8 +1995,7 @@ void wUnhideApplication(WApplication *wapp, Bool miniwindows, Bool bringToCurren
 				focused = wlist;
 
 			if (wlist->flags.miniaturized) {
-				if ((bringToCurrentWS || wPreferences.sticky_icons ||
-				     wlist->frame->workspace == scr->current_workspace) && wlist->icon) {
+				if (wlist->icon) {
 					if (!wlist->icon->mapped) {
 						int x, y;
 
@@ -2061,31 +2009,22 @@ void wUnhideApplication(WApplication *wapp, Bool miniwindows, Bool bringToCurren
 					}
 					wRaiseFrame(wlist->icon->core);
 				}
-				if (bringToCurrentWS)
-					wWindowChangeWorkspace(wlist, scr->current_workspace);
 				wlist->flags.hidden = 0;
-				if (miniwindows && wlist->frame->workspace == scr->current_workspace)
+				if (miniwindows)
 					wDeiconifyWindow(wlist);
 				WMPostNotificationName(WMNChangedState, wlist, "hide");
 			} else if (wlist->flags.shaded) {
-				if (bringToCurrentWS)
-					wWindowChangeWorkspace(wlist, scr->current_workspace);
 				wlist->flags.hidden = 0;
 				wRaiseFrame(wlist->frame->core);
-				if (wlist->frame->workspace == scr->current_workspace) {
-					XMapWindow(dpy, wlist->frame->core->window);
-					if (miniwindows)
-						wUnshadeWindow(wlist);
-				}
+				XMapWindow(dpy, wlist->frame->core->window);
+				if (miniwindows)
+					wUnshadeWindow(wlist);
 				WMPostNotificationName(WMNChangedState, wlist, "hide");
 			} else if (wlist->flags.hidden) {
 				unhideWindow(wapp->app_icon->icon, wapp->app_icon->x_pos,
-					     wapp->app_icon->y_pos, wlist, animate, bringToCurrentWS);
+					     wapp->app_icon->y_pos, wlist, animate);
 				animate = False;
 			} else {
-				if (bringToCurrentWS && wlist->frame->workspace != scr->current_workspace)
-					wWindowChangeWorkspace(wlist, scr->current_workspace);
-
 				wRaiseFrame(wlist->frame->core);
 			}
 		}
@@ -2117,15 +2056,14 @@ void wShowAllWindows(WScreen *scr)
 
 	old_foc = wwin = scr->focused_window;
 	while (wwin) {
-		if (!wwin->flags.internal_window &&
-		    (scr->current_workspace == wwin->frame->workspace || IS_OMNIPRESENT(wwin))) {
+		if (!wwin->flags.internal_window) {
 			if (wwin->flags.miniaturized) {
 				wwin->flags.skip_next_animation = 1;
 				wDeiconifyWindow(wwin);
 			} else if (wwin->flags.hidden) {
 				wapp = wApplicationOf(wwin->main_window);
 				if (wapp) {
-					wUnhideApplication(wapp, False, False);
+					wUnhideApplication(wapp, False);
 				} else {
 					wwin->flags.skip_next_animation = 1;
 					wDeiconifyWindow(wwin);
@@ -2153,8 +2091,8 @@ void wRefreshDesktop(WScreen *scr)
 	XFlush(dpy);
 }
 
-/* WigNix: an application's icon is in the row on the workspaces where the
- * application has a window, miniaturized or not; a dockapp's is everywhere.
+/* WigNix: an application's icon is in the row while the application has a
+ * window, miniaturized or not; a dockapp's always is.
  * Windows that want no icon (panels such as the menu bar) do not count. */
 static Bool rowIconHere(WScreen *scr, WAppIcon *ai)
 {
@@ -2163,8 +2101,7 @@ static Bool rowIconHere(WScreen *scr, WAppIcon *ai)
 	if (ai->icon->icon_win != None)
 		return True;
 	for (w = scr->focused_window; w; w = w->prev)
-		if (w->main_window == ai->main_window && w->frame && !WFLAGP(w, no_appicon)
-		    && (w->frame->workspace == scr->current_workspace || IS_OMNIPRESENT(w)))
+		if (w->main_window == ai->main_window && w->frame && !WFLAGP(w, no_appicon))
 			return True;
 	return False;
 }
@@ -2252,7 +2189,7 @@ static void row_layout(WScreen *scr, Bool arrangeAll, WWindow *pending, int *px,
 	? vars[head].yo + vars[head].ys*(vars[head].pi*isize) \
 	: vars[head].yo + vars[head].ys*(vars[head].si*isize))
 
-	/* WigNix: dockapps and the icons of the applications in this workspace
+	/* WigNix: dockapps and the icons of the applications with windows
 	 * share one row centred along the bottom of each head, with no gaps.
 	 * Dockapps keep the window size they were born with; application icons
 	 * shrink when the row would overrun the head. Icons of applications with
@@ -2284,8 +2221,7 @@ static void row_layout(WScreen *scr, Bool arrangeAll, WWindow *pending, int *px,
 		first = scr->focused_window;
 		while (first && first->prev)
 			first = first->prev;
-#define WIGNIX_MINI_SHOWN(w) ((w)->icon && (w)->flags.miniaturized && !(w)->flags.hidden && \
-	((w)->frame->workspace == scr->current_workspace || IS_OMNIPRESENT(w) || wPreferences.sticky_icons))
+#define WIGNIX_MINI_SHOWN(w) ((w)->icon && (w)->flags.miniaturized && !(w)->flags.hidden)
 		for (mw = first; mw; mw = mw->next)
 			if (WIGNIX_MINI_SHOWN(mw) || mw == pending)
 				count[wGetHeadForWindow(mw)]++;
@@ -2323,7 +2259,7 @@ static void row_layout(WScreen *scr, Bool arrangeAll, WWindow *pending, int *px,
 			}
 			wAppIconMove(ai, nx, ny);
 			XMapWindow(dpy, ai->icon->core->window);
-			/* the miniaturized-window dots count this workspace only */
+			/* repaint the miniaturized-window dots */
 			if (ai->icon->icon_win == None)
 				wAppIconPaint(ai);
 		}
@@ -2411,9 +2347,6 @@ void wSelectWindow(WWindow *wwin, Bool flag)
 
 void wMakeWindowVisible(WWindow *wwin)
 {
-	if (wwin->frame->workspace != wwin->screen_ptr->current_workspace)
-		wWorkspaceChange(wwin->screen_ptr, wwin->frame->workspace);
-
 	if (wwin->flags.shaded)
 		wUnshadeWindow(wwin);
 
@@ -2424,7 +2357,7 @@ void wMakeWindowVisible(WWindow *wwin)
 		if (app) {
 			/* trick to get focus to this window */
 			app->last_focused = wwin;
-			wUnhideApplication(app, False, False);
+			wUnhideApplication(app, False);
 		}
 	}
 	if (wwin->flags.miniaturized) {

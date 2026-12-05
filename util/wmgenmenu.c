@@ -272,14 +272,6 @@ int main(int argc, char *argv[])
 	WMAddToPLArray(L1Menu, L2Menu);
 	WMAddToPLArray(RMenu, L1Menu);
 
-	/* Root -> Workspaces */
-	L1Menu = WMCreatePLArray(
-		WMCreatePLString(_("Workspaces")),
-		WMCreatePLString("WORKSPACE_MENU"),
-		NULL
-	);
-	WMAddToPLArray(RMenu, L1Menu);
-
 	/* Root -> Workspace */
 	L1Menu = WMCreatePLArray(WMCreatePLString(_("Workspace")), NULL);
 	L2Menu = WMCreatePLArray(

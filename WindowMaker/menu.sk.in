@@ -130,7 +130,6 @@
 	"Spustiť..." SHEXEC %a(Spustiť,Zadajte príkaz:)
 	"XTerm" EXEC xterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn fixed
-	"Pracovné plochy" WORKSPACE_MENU
 	"Aplikácie" MENU
 		"Grafika" MENU
 			"Gimp" SHEXEC gimp >/dev/null

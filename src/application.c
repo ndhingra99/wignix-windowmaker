@@ -33,7 +33,6 @@
 #include "application.h"
 #include "appmenu.h"
 #include "properties.h"
-#include "workspace.h"
 #include "dock.h"
 #include "defaults.h"
 
@@ -109,7 +108,6 @@ WApplication *wApplicationCreate(WWindow * wwin)
 	wapp->last_focused = NULL;
 	wapp->urgent_bounce_timer = NULL;
 
-	wapp->last_workspace = 0;
 
 	wapp->main_window = main_window;
 	wapp->main_window_desc = makeMainWindow(scr, main_window);

@@ -25,7 +25,6 @@ POTFILES  = \
 	$(top_srcdir)/WPrefs.app/TexturePanel.c \
 	$(top_srcdir)/WPrefs.app/WPrefs.c \
 	$(top_srcdir)/WPrefs.app/WindowHandling.c \
-	$(top_srcdir)/WPrefs.app/Workspace.c \
 	$(top_srcdir)/WPrefs.app/double.c \
 	$(top_srcdir)/WPrefs.app/editmenu.c \
 	$(top_srcdir)/WPrefs.app/main.c \

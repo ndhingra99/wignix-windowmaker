@@ -107,7 +107,6 @@ typedef struct {
     unsigned int kill_close:1;	       /* can't send WM_DELETE_WINDOW */
 
     unsigned int no_shadeable:1;
-    unsigned int omnipresent:1;
     unsigned int skip_window_list:1;
     unsigned int skip_switchpanel:1;
     unsigned int floating:1;	       /* put in WMFloatingLevel */
@@ -125,8 +124,6 @@ typedef struct {
     unsigned int dont_move_off:1;
 
     unsigned int no_focusable:1;
-    unsigned int focus_across_wksp:1;   /* let wmaker switch workspace to follow
-					 * a focus request */
 
     unsigned int always_user_icon:1;   /* ignore client IconPixmap or
                                         * IconWindow */
@@ -255,7 +252,6 @@ typedef struct WWindow {
 		unsigned int old_maximized:10;
 		unsigned int fullscreen:1;
 		long fullscreen_monitors[4];
-		unsigned int omnipresent:1;
 		unsigned int semi_focused:1;
 		/* window type flags */
 		unsigned int urgent:1;		/* if wm_hints says this is urgent */
@@ -273,7 +269,6 @@ typedef struct WWindow {
 		unsigned int selected:1;	/* multiple window selection */
 		unsigned int skip_next_animation:1;
 		unsigned int internal_window:1;
-		unsigned int changing_workspace:1;
 
 		unsigned int inspector_open:1;	/* attrib inspector is already open */
 
@@ -302,14 +297,12 @@ typedef struct WWindow {
 #define HAS_BORDER(w)		(!(WFLAGP((w), no_border) || (w)->flags.fullscreen))
 #define IS_MOVABLE(w)		(!(WFLAGP((w), no_movable) || (w)->flags.fullscreen))
 #define IS_RESIZABLE(w)		(!(WFLAGP((w), no_resizable) || (w)->flags.fullscreen))
-#define IS_OMNIPRESENT(w)	((w)->flags.omnipresent | WFLAGP(w, omnipresent))
 #define WINDOW_LEVEL(w)		((w)->frame->core->stacking->window_level)
 
 /*
  * Changes to this must update wWindowSaveState/getSavedState
  */
 typedef struct WSavedState {
-    int workspace;
     int miniaturized;
     int maximized;
     int shaded;
@@ -345,8 +338,8 @@ WWindow *wManageWindow(WScreen *scr, Window window);
 void wUnmanageWindow(WWindow *wwin, Bool restore, Bool destroyed);
 
 void wWindowSingleFocus(WWindow *wwin);
-void wWindowFocusPrev(WWindow *wwin, Bool inSameWorkspace);
-void wWindowFocusNext(WWindow *wwin, Bool inSameWorkspace);
+void wWindowFocusPrev(WWindow *wwin);
+void wWindowFocusNext(WWindow *wwin);
 void wWindowFocus(WWindow *wwin, WWindow *owin);
 void wWindowUnfocus(WWindow *wwin);
 
@@ -372,8 +365,6 @@ void wWindowUpdateButtonImages(WWindow *wwin);
 
 void wWindowSaveState(WWindow *wwin);
 
-void wWindowChangeWorkspace(WWindow *wwin, int workspace);
-void wWindowChangeWorkspaceRelative(WWindow *wwin, int amount);
 
 void wWindowSetKeyGrabs(WWindow *wwin);
 
@@ -383,7 +374,7 @@ WWindow *wManageInternalWindow(WScreen *scr, Window window, Window owner,
                                const char *title, int x, int y,
                                int width, int height);
 
-void wWindowSetupInitialAttributes(WWindow *wwin, int *level, int *workspace);
+void wWindowSetupInitialAttributes(WWindow *wwin, int *level);
 
 void wWindowUpdateGNUstepAttr(WWindow *wwin, GNUstepWMAttributes *attr);
 
@@ -402,5 +393,4 @@ void wWindowDeleteSavedState(WMagicNumber id);
 
 Bool wWindowObscuresWindow(WWindow *wwin, WWindow *obscured);
 
-void wWindowSetOmnipresent(WWindow *wwin, Bool flag);
 #endif

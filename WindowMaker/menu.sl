@@ -112,7 +112,6 @@
 	"Informacije" END
 	"XTerm" EXEC xterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn fixed
-	"Delovni prostori" WORKSPACE_MENU
 	"Aplikacije" MENU
 		"Grafika" MENU
 			"Gimp" SHEXEC gimp >/dev/null

@@ -10,7 +10,6 @@
  ("Стартирай...", SHEXEC, "%a(Run,Въведете команда, която да се стартира:)"),
  ("XTerm", EXEC, "xterm -sb"),
  ("Rxvt", EXEC, "rxvt -bg black -fg white -fn fixed"),
- ("Работни места", WORKSPACE_MENU),
  ("Приложения",
   ("Графични",
    ("Gimp", SHEXEC, "gimp >/dev/null"),

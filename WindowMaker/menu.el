@@ -126,7 +126,6 @@
 	"Εκτέλεση..." SHEXEC %a(Εκτέλεση,Γράψε την εντολή προς εκτέλεση:)
 	"XTerm" EXEC xterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn grfixed
-	"Επιφάνειες" WORKSPACE_MENU
 	"Προγράμματα" MENU
 		"Γραφικά" MENU
 			"Gimp" SHEXEC gimp >/dev/null

@@ -10,7 +10,6 @@
  ("Execută...", SHEXEC, "%a(Execută,Introduceţi o comandă:)"),
  ("XTerm", EXEC, "xterm -sb"),
  ("Rxvt", EXEC, "rxvt -fg white -bg black -fn -misc-fixed-medium-*-*--*-*-*-*-*-*-iso8859-2 -fb -misc-fixed-medium-*-*--*-*-*-*-*-*-iso8859-2"),
- ("Spaţii de Lucru", WORKSPACE_MENU),
  ("Aplicaţii",
   ("Grafică",
    ("Gimp", SHEXEC, "gimp >/dev/null"),

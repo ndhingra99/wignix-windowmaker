@@ -120,7 +120,6 @@
 	"X Terminál" EXEC xterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn fixed
 	"Gnome terminál" EXEC gnome-terminal --background black --foreground white --font -misc-fixed-medium-r-normal--20-200-75-75-c-100-iso8859-1
-	"Munkafelületek" WORKSPACE_MENU
 	"Alkalmazások" MENU
 		"Grafika" MENU
 			"Gimp" SHEXEC gimp >/dev/null

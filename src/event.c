@@ -63,7 +63,6 @@
 #include "application.h"
 #include "stacking.h"
 #include "defaults.h"
-#include "workspace.h"
 #include "dock.h"
 #include "framewin.h"
 #include "properties.h"
@@ -78,7 +77,6 @@
 #include "event.h"
 #include "winmenu.h"
 #include "switchmenu.h"
-#include "wsmap.h"
 
 
 #define MOD_MASK wPreferences.modifier_mask
@@ -602,12 +600,7 @@ static void handleMapRequest(XEvent * ev)
 		if (wwin->flags.miniaturized) {
 			wDeiconifyWindow(wwin);
 		} else if (wwin->flags.hidden) {
-			WApplication *wapp = wApplicationOf(wwin->main_window);
-			/* go to the last workspace that the user worked on the app */
-			if (wapp) {
-				wWorkspaceChange(wwin->screen_ptr, wapp->last_workspace);
-			}
-			wUnhideApplication(wapp, False, False);
+			wUnhideApplication(wApplicationOf(wwin->main_window), False);
 		}
 		return;
 	}
@@ -734,19 +727,12 @@ static void executeWheelAction(WScreen *scr, XEvent *event, int action)
 		next_direction = True;
 
 	switch (action) {
-	case WA_SWITCH_WORKSPACES:
-		if (next_direction)
-			wWorkspaceRelativeChange(scr, 1);
-		else
-			wWorkspaceRelativeChange(scr, -1);
-		break;
-
 	case WA_SWITCH_WINDOWS:
 		wwin = scr->focused_window;
 		if (next_direction)
-			wWindowFocusNext(wwin, True);
+			wWindowFocusNext(wwin);
 		else
-			wWindowFocusPrev(wwin, True);
+			wWindowFocusPrev(wwin);
 		break;
 	}
 }
@@ -791,19 +777,13 @@ static void executeButtonAction(WScreen *scr, XEvent *event, int action)
 				event->xbutton.window = scr->switch_menu->frame->core->window;
 		}
 		break;
-	case WA_MOVE_PREVWORKSPACE:
-		wWorkspaceRelativeChange(scr, -1);
-		break;
-	case WA_MOVE_NEXTWORKSPACE:
-		wWorkspaceRelativeChange(scr, 1);
-		break;
 	case WA_MOVE_PREVWINDOW:
 		wwin = scr->focused_window;
-		wWindowFocusPrev(wwin, True);
+		wWindowFocusPrev(wwin);
 		break;
 	case WA_MOVE_NEXTWINDOW:
 		wwin = scr->focused_window;
-		wWindowFocusNext(wwin, True);
+		wWindowFocusNext(wwin);
 		break;
 	}
 }
@@ -923,7 +903,6 @@ static void handleUnmapNotify(XEvent * event)
 		return;
 
 	if (!wwin->flags.mapped && !withdraw
-	    && wwin->frame->workspace == wwin->screen_ptr->current_workspace
 	    && !wwin->flags.miniaturized && !wwin->flags.hidden)
 		return;
 
@@ -1615,13 +1594,6 @@ static void handleKeyPress(XEvent * event)
 				ChangeStackingLevel(wwin->frame->core, WMNormalLevel);
 		}
 		break;
-	case WKBD_OMNIPRESENT:
-		if (ISMAPPED(wwin) && ISFOCUSED(wwin)) {
-			CloseWindowMenu(scr);
-
-			wWindowSetOmnipresent(wwin, !wwin->flags.omnipresent);
-		}
-		break;
 	case WKBD_RAISE:
 		if (ISMAPPED(wwin) && ISFOCUSED(wwin)) {
 			CloseWindowMenu(scr);
@@ -1672,11 +1644,6 @@ static void handleKeyPress(XEvent * event)
 		}
 		break;
 
-	case WKBD_WORKSPACEMAP:
-		if (wPreferences.enable_workspace_pager)
-			StartWorkspaceMap(scr);
-		break;
-
 	case WKBD_FOCUSNEXT:
 		StartWindozeCycle(wwin, event, True, False);
 		break;
@@ -1691,63 +1658,6 @@ static void handleKeyPress(XEvent * event)
 
 	case WKBD_GROUPPREV:
 		StartWindozeCycle(wwin, event, False, True);
-		break;
-
-	case WKBD_WORKSPACE1 ... WKBD_WORKSPACE10:
-		widx = command - WKBD_WORKSPACE1;
-		i = (scr->current_workspace / 10) * 10 + widx;
-		if (wPreferences.ws_advance || i < scr->workspace_count)
-			wWorkspaceChange(scr, i);
-		break;
-
-	case WKBD_NEXTWORKSPACE:
-		wWorkspaceRelativeChange(scr, 1);
-		break;
-	case WKBD_PREVWORKSPACE:
-		wWorkspaceRelativeChange(scr, -1);
-		break;
-	case WKBD_LASTWORKSPACE:
-		wWorkspaceChange(scr, scr->last_workspace);
-		break;
-
-	case WKBD_MOVE_WORKSPACE1 ... WKBD_MOVE_WORKSPACE10:
-		widx = command - WKBD_MOVE_WORKSPACE1;
-		i = (scr->current_workspace / 10) * 10 + widx;
-		if (wwin && (wPreferences.ws_advance || i < scr->workspace_count))
-			wWindowChangeWorkspace(wwin, i);
-		break;
-
-	case WKBD_MOVE_NEXTWORKSPACE:
-		if (wwin)
-			wWindowChangeWorkspaceRelative(wwin, 1);
-		break;
-	case WKBD_MOVE_PREVWORKSPACE:
-		if (wwin)
-			wWindowChangeWorkspaceRelative(wwin, -1);
-		break;
-	case WKBD_MOVE_LASTWORKSPACE:
-		if (wwin)
-			wWindowChangeWorkspace(wwin, scr->last_workspace);
-		break;
-
-	case WKBD_MOVE_NEXTWSLAYER:
-	case WKBD_MOVE_PREVWSLAYER:
-		{
-			if (wwin) {
-				int row, column;
-
-				row = scr->current_workspace / 10;
-				column = scr->current_workspace % 10;
-
-				if (command == WKBD_MOVE_NEXTWSLAYER) {
-					if ((row + 1) * 10 < scr->workspace_count)
-						wWindowChangeWorkspace(wwin, column + (row + 1) * 10);
-				} else {
-					if (row > 0)
-						wWindowChangeWorkspace(wwin, column + (row - 1) * 10);
-				}
-			}
-		}
 		break;
 
 	case WKBD_WINDOW1:
@@ -1765,19 +1675,13 @@ static void handleKeyPress(XEvent * event)
 
 		if (scr->shortcutWindows[widx]) {
 			WMArray *list = scr->shortcutWindows[widx];
-			int cw;
 			int count = WMGetArrayItemCount(list);
 			WWindow *twin;
 			WMArrayIterator iter;
 			WWindow *wwin;
 
 			wUnselectWindows(scr);
-			cw = scr->current_workspace;
-
 			WM_ETARETI_ARRAY(list, wwin, iter) {
-				if (count > 1)
-					wWindowChangeWorkspace(wwin, cw);
-
 				wMakeWindowVisible(wwin);
 
 				if (count > 1)
@@ -1889,26 +1793,9 @@ static void handleKeyPress(XEvent * event)
 		break;
 	}
 
-	case WKBD_NEXTWSLAYER:
-	case WKBD_PREVWSLAYER:
-		{
-			int row, column;
-
-			row = scr->current_workspace / 10;
-			column = scr->current_workspace % 10;
-
-			if (command == WKBD_NEXTWSLAYER) {
-				if ((row + 1) * 10 < scr->workspace_count)
-					wWorkspaceChange(scr, column + (row + 1) * 10);
-			} else {
-				if (row > 0)
-					wWorkspaceChange(scr, column + (row - 1) * 10);
-			}
-		}
-		break;
 	case WKBD_CLIPRAISELOWER:
 		if (!wPreferences.flags.noclip)
-			wDockRaiseLower(scr->workspaces[scr->current_workspace]->clip);
+			wDockRaiseLower(scr->clip);
 		break;
 	case WKBD_DOCKRAISELOWER:
 		if (!wPreferences.flags.nodock)
@@ -1921,7 +1808,6 @@ static void handleKeyPress(XEvent * event)
 			wwin = scr->focused_window;
 
 			if (wwin && wwin->flags.mapped
-			    && wwin->frame->workspace == wwin->screen_ptr->current_workspace
 			    && !wwin->flags.miniaturized && !wwin->flags.hidden) {
 				XkbGetState(dpy, XkbUseCoreKbd, &staterec);
 

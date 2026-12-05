@@ -51,7 +51,6 @@
 	"Información" END
 	"Emulador Terminal" EXEC rxvt -ls -fg white -bg black -fn vga
 	"XJed"	EXEC xjed
-	"Areas de Traballo" WORKSPACE_MENU
 	"Aplicacións" MENU
 		"Gráficos" MENU
 			"Gimp" EXEC gimp

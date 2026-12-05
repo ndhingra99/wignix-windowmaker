@@ -119,7 +119,6 @@
 	"Uruchom..." EXEC %a(Uruchom,Wpisz komende do uruchomienia:)
 	"Terminal"   EXEC ULUB_TERM -T "Mój ulubiony terminal" -sb
 	"Edytor"     EXEC ULUB_TERM -T "Moj ulubiony edytor" -e ULUB_EDYTOR %a(Edytor,Podaj plik do edycji:)
-	"Pulpity"    WORKSPACE_MENU
 
 	"Aplikacje" MENU
 		"Grafika" MENU

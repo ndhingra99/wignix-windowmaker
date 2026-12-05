@@ -10,7 +10,6 @@
  ("Spustiť...", SHEXEC, "%a(Spustiť,Zadajte príkaz:)"),
  ("XTerm", EXEC, "xterm -sb"),
  ("Rxvt", EXEC, "rxvt -bg black -fg white -fn fixed"),
- ("Pracovné plochy", WORKSPACE_MENU),
  ("Aplikácie",
   ("Grafika",
    ("Gimp", SHEXEC, "gimp >/dev/null"),

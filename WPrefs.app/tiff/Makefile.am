@@ -2,15 +2,12 @@ tiffdatadir = $(wprefs_datadir)/tiff
 
 if ICON_EXT_TIFF
 dist_tiffdata_DATA = \
-	advancetonewworkspace.tiff \
 	animations.tiff \
 	appearance.tiff \
 	clip.tiff \
 	configs.tiff \
-	cycleworkspaces.tiff \
 	dock.tiff \
 	dockclipdrawersection.tiff \
-	dontlinkworkspaces.tiff \
 	drawer.tiff \
 	ergonomic.tiff \
 	expert.tiff \
@@ -72,7 +69,5 @@ dist_tiffdata_DATA = \
 	tnew.tiff \
 	whandling.tiff \
 	windowfocus.tiff \
-	workspace.tiff \
-	workspacename.tiff \
 	xis.tiff
 endif

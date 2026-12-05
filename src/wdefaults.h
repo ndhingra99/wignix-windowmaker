@@ -30,7 +30,6 @@
 #define WA_BROKEN_CLOSE  	(1<<4)
 #define WA_SHADEABLE  		(1<<5)
 #define WA_FOCUSABLE  		(1<<6)
-#define WA_OMNIPRESENT 	 	(1<<7)
 #define WA_SKIP_WINDOW_LIST  	(1<<8)
 #define WA_SKIP_SWITCHPANEL  	(1<<9)
 #define WA_FLOATING  		(1<<10)

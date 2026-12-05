@@ -113,7 +113,6 @@
 	"資訊" END
 	"執行..." EXEC %a (執行，輸入執行的命令：)
 	"終端機" EXEC crxvt -thin -ls -T 終端機 -n 終端機
-	"工作區" WORKSPACE_MENU
 	"應用程式" MENU
 		"影像處理" MENU
 			"Gimp" SHEXEC gimp >/dev/null

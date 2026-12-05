@@ -46,7 +46,6 @@
 	"XTerm" EXEC xterm -sb
 //	"XJed"	EXEC xjed
         "Midnight commander"  EXEC xterm -name 'mc' -e mc -cm
-	"Pracovní plochy" WORKSPACE_MENU
 	"Aplikace" MENU
 		"Grafické" MENU
 			"Gimp" EXEC gimp

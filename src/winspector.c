@@ -34,7 +34,6 @@
 #include "wcore.h"
 #include "framewin.h"
 #include "window.h"
-#include "workspace.h"
 #include "defaults.h"
 #include "dialog.h"
 #include "icon.h"
@@ -93,9 +92,6 @@ static const struct {
 	{ "KeepOnBottom", { .sunken = 1 }, N_("Keep at bottom (sunken)"),
 	  N_("Keep the window under all other windows.") },
 
-	{ "Omnipresent", { .omnipresent = 1 }, N_("Omnipresent"),
-	  N_("Make window present in all workspaces.") },
-
 	{ "StartMiniaturized", { .start_miniaturized = 1 }, N_("Start miniaturized"),
 	  N_("Make the window be automatically miniaturized when it's\n"
 	     "first shown.") },
@@ -149,10 +145,6 @@ static const struct {
 	  N_("Make this window act as an application that provides\n"
 	     "enough information to Window Maker for a dockable\n"
 	     "application icon to be created.") },
-
-	{ "FocusAcrossWorkspace", { .focus_across_wksp = 1 }, N_("Focus across workspaces"),
-	  N_("Allow Window Maker to switch workspace to satisfy\n"
-	     "a focus request (annoying).") },
 
 	{ "NoMiniaturizable", { .no_miniaturizable = 1 }, N_("Do not let it be minimized"),
 	  N_("Do not let the window of this application be\n"
@@ -213,15 +205,13 @@ typedef struct InspectorPanel {
 	WMFrame *moreFrm;
 	WMButton *moreChk[sizeof(advanced_option) / sizeof(advanced_option[0])];
 
-	/* 4th page. icon and workspace */
+	/* 4th page. icon */
 	WMFrame *iconFrm;
 	WMLabel *iconLbl;
 	WMLabel *fileLbl;
 	WMTextField *fileText;
 	WMButton *alwChk;
 	WMButton *browseIconBtn;
-	WMFrame *wsFrm;
-	WMPopUpButton *wsP;
 
 	/* 5th page. application wide attributes */
 	WMFrame *appFrm;
@@ -246,7 +236,6 @@ static WMPropList *pl_advoptions[sizeof(advanced_option) / sizeof(advanced_optio
 static WMPropList *pl_appattrib[sizeof(application_attr) / sizeof(application_attr[0])];
 
 static WMPropList *AAlwaysUserIcon;
-static WMPropList *AStartWorkspace;
 static WMPropList *AIcon;
 
 /* application wide options */
@@ -261,7 +250,7 @@ static InspectorPanel *createInspectorForWindow(WWindow *wwin, int xpos, int ypo
 
 static void create_tab_window_attributes(WWindow *wwin, InspectorPanel *panel, int frame_width);
 static void create_tab_window_advanced(WWindow *wwin, InspectorPanel *panel, int frame_width);
-static void create_tab_icon_workspace(WWindow *wwin, InspectorPanel *panel);
+static void create_tab_icon(WWindow *wwin, InspectorPanel *panel);
 static void create_tab_app_specific(WWindow *wwin, InspectorPanel *panel, int frame_width);
 
 /*
@@ -333,7 +322,6 @@ static void make_keys(void)
 	AIcon = WMCreatePLString("Icon");
 	AAlwaysUserIcon = WMCreatePLString("AlwaysUserIcon");
 
-	AStartWorkspace = WMCreatePLString("StartWorkspace");
 
 	AnyWindow = WMCreatePLString("*");
 	EmptyString = WMCreatePLString("");
@@ -418,7 +406,6 @@ static void changePage(WMWidget *bPtr, void *client_data)
 		WMMapWidget(panel->moreFrm);
 	} else if (page == 3) {
 		WMMapWidget(panel->iconFrm);
-		WMMapWidget(panel->wsFrm);
 	} else {
 		WMMapWidget(panel->appFrm);
 	}
@@ -431,10 +418,8 @@ static void changePage(WMWidget *bPtr, void *client_data)
 		WMUnmapWidget(panel->attrFrm);
 	if (page != 2)
 		WMUnmapWidget(panel->moreFrm);
-	if (page != 3) {
+	if (page != 3)
 		WMUnmapWidget(panel->iconFrm);
-		WMUnmapWidget(panel->wsFrm);
-	}
 	if (page != 4 && panel->appFrm)
 		WMUnmapWidget(panel->appFrm);
 }
@@ -635,13 +620,6 @@ static void saveSettings(WMWidget *button, void *client_data)
 		wfree(icon_file);
 	}
 
-	i = WMGetPopUpButtonSelectedItem(panel->wsP) - 1;
-	if (i >= 0 && i < panel->frame->screen_ptr->workspace_count) {
-		value = WMCreatePLString(panel->frame->screen_ptr->workspaces[i]->name);
-		different |= insertAttribute(dict, winDic, AStartWorkspace, value, flags);
-		WMReleasePropList(value);
-	}
-
 	flags |= IS_BOOLEAN;
 
 	/* Attributes... --> Window Attributes */
@@ -718,11 +696,10 @@ static void applySettings(WMWidget *button, void *client_data)
 	InspectorPanel *panel = (InspectorPanel *) client_data;
 	WWindow *wwin = panel->inspected;
 	WApplication *wapp = wApplicationOf(wwin->main_window);
-	int old_skip_window_list, old_omnipresent, old_no_bind_keys, old_no_bind_mouse;
+	int old_skip_window_list, old_no_bind_keys, old_no_bind_mouse;
 	int i;
 
 	old_skip_window_list = WFLAGP(wwin, skip_window_list);
-	old_omnipresent = WFLAGP(wwin, omnipresent);
 	old_no_bind_keys = WFLAGP(wwin, no_bind_keys);
 	old_no_bind_mouse = WFLAGP(wwin, no_bind_mouse);
 
@@ -766,14 +743,8 @@ static void applySettings(WMWidget *button, void *client_data)
 	else
 		ChangeStackingLevel(wwin->frame->core, WMNormalLevel);
 
-	wwin->flags.omnipresent = 0;
-
-	if (WFLAGP(wwin, skip_window_list) != old_skip_window_list) {
+	if (WFLAGP(wwin, skip_window_list) != old_skip_window_list)
 		UpdateSwitchMenu(wwin->screen_ptr, wwin, WFLAGP(wwin, skip_window_list)?ACTION_REMOVE:ACTION_ADD);
-	} else {
-		if (WFLAGP(wwin, omnipresent) != old_omnipresent)
-			WMPostNotificationName(WMNChangedState, wwin, "omnipresent");
-	}
 
 	if (WFLAGP(wwin, no_bind_keys) != old_no_bind_keys) {
 		if (WFLAGP(wwin, no_bind_keys))
@@ -879,7 +850,7 @@ static void revertSettings(WMWidget *button, void *client_data)
 	InspectorPanel *panel = (InspectorPanel *) client_data;
 	WWindow *wwin = panel->inspected;
 	WApplication *wapp = wApplicationOf(wwin->main_window);
-	int i, n, workspace, level;
+	int i, level;
 	char *wm_instance = NULL, *wm_class = NULL;
 
 	/* Parameter not used, but tell the compiler that it is ok */
@@ -898,7 +869,7 @@ static void revertSettings(WMWidget *button, void *client_data)
 	memset(&wwin->user_flags, 0, sizeof(WWindowAttributes));
 	memset(&wwin->client_flags, 0, sizeof(WWindowAttributes));
 
-	wWindowSetupInitialAttributes(wwin, &level, &workspace);
+	wWindowSetupInitialAttributes(wwin, &level);
 
 	/* Attributes... --> Window Attributes */
 	for (i = 0; i < wlengthof(window_attribute); i++) {
@@ -943,13 +914,6 @@ static void revertSettings(WMWidget *button, void *client_data)
 	WMSetButtonSelected(panel->alwChk, WFLAGP(wwin, always_user_icon));
 
 	showIconFor(WMWidgetScreen(panel->alwChk), panel, wm_instance, wm_class, REVERT_TO_DEFAULT);
-
-	n = wDefaultGetStartWorkspace(wwin->screen_ptr, wm_instance, wm_class);
-
-	if (n >= 0 && n < wwin->screen_ptr->workspace_count)
-		WMSetPopUpButtonSelectedItem(panel->wsP, n + 1);
-	else
-		WMSetPopUpButtonSelectedItem(panel->wsP, 0);
 
 	/* must auto apply, so that there wno't be internal
 	 * inconsistencies between the state in the flags and
@@ -1103,7 +1067,7 @@ static InspectorPanel *createInspectorForWindow(WWindow *wwin, int xpos, int ypo
 	WMAddPopUpButtonItem(panel->pagePopUp, _("Window Specification"));
 	WMAddPopUpButtonItem(panel->pagePopUp, _("Window Attributes"));
 	WMAddPopUpButtonItem(panel->pagePopUp, _("Advanced Options"));
-	WMAddPopUpButtonItem(panel->pagePopUp, _("Icon and Initial Workspace"));
+	WMAddPopUpButtonItem(panel->pagePopUp, _("Icon"));
 	WMAddPopUpButtonItem(panel->pagePopUp, _("Application Specific"));
 
 	/**** window spec ****/
@@ -1182,7 +1146,7 @@ static InspectorPanel *createInspectorForWindow(WWindow *wwin, int xpos, int ypo
 	/**** attributes ****/
 	create_tab_window_attributes(wwin, panel, frame_width);
 	create_tab_window_advanced(wwin, panel, frame_width);
-	create_tab_icon_workspace(wwin, panel);
+	create_tab_icon(wwin, panel);
 	create_tab_app_specific(wwin, panel, frame_width);
 
 	/* if the window is a transient, don't let it have a miniaturize button */
@@ -1201,7 +1165,6 @@ static InspectorPanel *createInspectorForWindow(WWindow *wwin, int xpos, int ypo
 	WMMapSubwidgets(panel->attrFrm);
 	WMMapSubwidgets(panel->moreFrm);
 	WMMapSubwidgets(panel->iconFrm);
-	WMMapSubwidgets(panel->wsFrm);
 	if (panel->appFrm)
 		WMMapSubwidgets(panel->appFrm);
 
@@ -1363,13 +1326,11 @@ static void create_tab_window_advanced(WWindow *wwin, InspectorPanel *panel, int
 	}
 }
 
-static void create_tab_icon_workspace(WWindow *wwin, InspectorPanel *panel)
+static void create_tab_icon(WWindow *wwin, InspectorPanel *panel)
 {
 	const char *db_icon;
-	WScreen *scr = wwin->screen_ptr;
-	int i = 0;
 
-	/* miniwindow/workspace */
+	/* miniwindow */
 	panel->iconFrm = WMCreateFrame(panel->win);
 	WMMoveWidget(panel->iconFrm, 15, 50);
 	WMResizeWidget(panel->iconFrm, PWIDTH - (2 * 15), 170);
@@ -1404,28 +1365,6 @@ static void create_tab_icon_workspace(WWindow *wwin, InspectorPanel *panel)
 	WMResizeWidget(panel->alwChk, PWIDTH - (2 * 15) - (2 * 15), 30);
 	WMSetButtonText(panel->alwChk, _("Ignore client supplied icon"));
 	WMSetButtonSelected(panel->alwChk, WFLAGP(wwin, always_user_icon));
-
-	panel->wsFrm = WMCreateFrame(panel->win);
-	WMMoveWidget(panel->wsFrm, 15, 225);
-	WMResizeWidget(panel->wsFrm, PWIDTH - (2 * 15), 70);
-	WMSetFrameTitle(panel->wsFrm, _("Initial Workspace"));
-
-	WMSetBalloonTextForView(_("The workspace to place the window when it's"
-				  " first shown."), WMWidgetView(panel->wsFrm));
-
-	panel->wsP = WMCreatePopUpButton(panel->wsFrm);
-	WMMoveWidget(panel->wsP, 20, 30);
-	WMResizeWidget(panel->wsP, PWIDTH - (2 * 15) - (2 * 20), 20);
-	WMAddPopUpButtonItem(panel->wsP, _("Nowhere in particular"));
-
-	for (i = 0; i < wwin->screen_ptr->workspace_count; i++)
-		WMAddPopUpButtonItem(panel->wsP, scr->workspaces[i]->name);
-
-	i = wDefaultGetStartWorkspace(wwin->screen_ptr, wwin->wm_instance, wwin->wm_class);
-	if (i >= 0 && i <= wwin->screen_ptr->workspace_count)
-		WMSetPopUpButtonSelectedItem(panel->wsP, i + 1);
-	else
-		WMSetPopUpButtonSelectedItem(panel->wsP, 0);
 }
 
 static void create_tab_app_specific(WWindow *wwin, InspectorPanel *panel, int frame_width)

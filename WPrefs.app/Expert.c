@@ -48,9 +48,6 @@ static struct expert_option {
 	{ N_("Ignore decoration hints for GTK applications."),
 	  /* default: */ False, OPTION_WMAKER, "IgnoreGtkHints" },
 
-	{ N_("Enable workspace pager."),
-	  /* default: */ False, OPTION_WMAKER, "EnableWorkspacePager" },
-
 	{ N_("Do not set non-WindowMaker specific parameters (do not use xset)."),
 	  /* default: */ False, OPTION_USERDEF, "NoXSetStuff" },
 
@@ -78,7 +75,7 @@ static struct expert_option {
 	{ N_("Show switch panel when cycling windows."),
 	  /* default: */ True, OPTION_WMAKER_ARRAY, "SwitchPanelImages" },
 
-	{ N_("Show workspace title on Clip."),
+	{ N_("Show the title on the Clip."),
 	  /* default: */ True, OPTION_WMAKER, "ShowClipTitle" },
 
 	{ N_("Highlight the icon of the application when it has the focus."),
@@ -109,9 +106,6 @@ static struct expert_option {
 
 	{ N_("Move mouse pointer with half maximized windows."),
 	  /* default: */ False, OPTION_WMAKER, "PointerWithHalfMaxWindows" },
-
-	{ N_("Open dialogs in the same workspace as their owners."),
-	  /* default: */ False, OPTION_WMAKER, "OpenTransientOnOwnerWorkspace" },
 
 	{ N_("Wrap dock-attached icons around the screen edges."),
 	  /* default: */ True, OPTION_WMAKER, "WrapAppiconsInDock" },

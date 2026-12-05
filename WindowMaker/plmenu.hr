@@ -13,7 +13,6 @@
   (NXTerm, EXEC, "nxterm -sb"),
   (Rxvt, EXEC, rxvt),
   (WMTerm, EXEC, "rxvt -wm"),
-  ("Radni prostori", WORKSPACE_MENU),
   (
     Programi,
     (

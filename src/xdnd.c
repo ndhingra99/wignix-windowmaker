@@ -32,7 +32,6 @@
 #include "WindowMaker.h"
 #include "dock.h"
 #include "xdnd.h"
-#include "workspace.h"
 
 
 static Atom _XA_XdndAware;
@@ -214,7 +213,7 @@ static Bool acceptXDND(Window window)
 		}
 	}
 	if (icon_pos < 0) {
-		dock = scr->workspaces[scr->current_workspace]->clip;
+		dock = scr->clip;
 		if (dock) {
 			for (i = 0; i < dock->max_icons; i++) {
 				if (dock->icon_array[i]

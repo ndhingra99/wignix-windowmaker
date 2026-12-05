@@ -1,4 +1,4 @@
-/* Workspace.c- workspace options
+/* Docks.c- dock options
  *
  *  WPrefs - Window Maker Preferences Program
  *

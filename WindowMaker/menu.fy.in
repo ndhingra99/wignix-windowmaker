@@ -124,7 +124,6 @@
 	"Utfiere..." SHEXEC %a(Utfiere,Typ út te fieren kommando:)
 	"XTerm" EXEC xterm -sb
 	"Mozilla Firefox" EXEC firefox
-	"Wurkromten" WORKSPACE_MENU
 	"Programma's" MENU
 		"Gimp" SHEXEC gimp >/dev/null
   		"Ghostview" EXEC ghostview %a(GhostView,Fier te besjen bestân yn)

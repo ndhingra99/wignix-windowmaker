@@ -98,7 +98,6 @@
 	"Bilgi" END
 	"XTerm" EXEC xterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn fixed
-	"Çalışma Alanları" WORKSPACE_MENU
 	"Uygulamalar" MENU
 		"Görüntü" MENU
 			"Gimp" SHEXEC gimp >/dev/null

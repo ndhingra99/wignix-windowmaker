@@ -72,9 +72,6 @@
  */
 #undef CONFIGURE_WINDOW_WHILE_MOVING
 
-/* disable/enable workspace indicator in the dock */
-#undef WS_INDICATOR
-
 /*
  * define HIDDENDOT if you want a dot to be shown in the application icon
  * of applications that are hidden.
@@ -175,7 +172,6 @@
 #define DEF_MENU_ENTRY_FONT     "\"Sans:pixelsize=12\""
 #define DEF_ICON_TITLE_FONT     "\"Sans:pixelsize=9\""
 #define DEF_CLIP_TITLE_FONT     "\"Sans:bold:pixelsize=10\""
-#define DEF_WORKSPACE_NAME_FONT "\"Sans:pixelsize=24\""
 
 /* line width of the move/resize frame */
 #define DEF_FRAME_THICKNESS              1
@@ -281,9 +277,8 @@
 #define SHADE_STEPS_US		40
 #define SHADE_DELAY_US		10
 
-/* workspace name on switch display */
-#define WORKSPACE_NAME_FADE_DELAY 30
-#define WORKSPACE_NAME_DELAY     400
+/* mini screenshot fade */
+#define MINI_SCREENSHOT_FADE_DELAY 30
 
 /* Delay when cycling colors of selected icons. */
 #define COLOR_CYCLE_DELAY        200
@@ -302,7 +297,6 @@
 
 /* Vicinity in which an icon can be attached to the clip */
 #define CLIP_ATTACH_VICINITY	1
-#define CLIP_BUTTON_SIZE        23
 
 /* The amount of space (in multiples of the icon size)
  * a docked icon must be dragged out to detach it */
@@ -320,7 +314,6 @@
 #define MOVE_THRESHOLD	        5
 #define HRESIZE_THRESHOLD	3
 
-#define MAX_WORKSPACENAME_WIDTH	64
 /* max width of window title in window list */
 #define MAX_WINDOWLIST_WIDTH	400
 
@@ -356,7 +349,7 @@
 #define ICON_BORDER_WIDTH         2
 #define MAX_ICON_WIDTH	          60  /* size of the icon pixmap */
 #define MAX_ICON_HEIGHT           48
-#define MAX_WORKSPACES            100
+#define MAX_WORKSPACES            100 /* wmsetbg's background table only */
 #define MAX_MENU_TEXT_LENGTH      512
 #define MAX_RESTART_ARGS          16
 #define MAX_DEAD_PROCESSES        128

@@ -41,7 +41,6 @@
 #include "framewin.h"
 #include "icon.h"
 #include "appicon.h"
-#include "workspace.h"
 #include "balloon.h"
 #include "misc.h"
 
@@ -510,14 +509,9 @@ static void appiconBalloon(WObjDescriptor *object)
 	WScreen *scr = aicon->icon->core->screen_ptr;
 	char *tmp;
 
-	/* Show balloon if it is the Clip and the workspace name is > 5 chars */
 	if (object->parent == scr->clip_icon) {
-		if (strlen(scr->workspaces[scr->current_workspace]->name) > 5) {
-			scr->balloon->text = wstrdup(scr->workspaces[scr->current_workspace]->name);
-		} else {
-			wBalloonHide(scr);
-			return;
-		}
+		wBalloonHide(scr);
+		return;
 	} else if (aicon->command && aicon->wm_class) {
 		int len;
 		WApplication *app;

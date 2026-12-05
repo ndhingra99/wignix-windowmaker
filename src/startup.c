@@ -58,7 +58,6 @@
 #include "main.h"
 #include "startup.h"
 #include "dock.h"
-#include "workspace.h"
 #include "keybind.h"
 #include "framewin.h"
 #include "session.h"
@@ -651,10 +650,6 @@ void StartUp(Bool defaultScreenOnly)
 
 	/* initialize/restore state for the screens */
 	for (j = 0; j < w_global.screen_count; j++) {
-		int lastDesktop;
-
-		lastDesktop = wNETWMGetCurrentDesktopFromHint(wScreen[j]);
-
 		wScreenRestoreState(wScreen[j]);
 
 		/* manage all windows that were already here before us */
@@ -674,33 +669,22 @@ void StartUp(Bool defaultScreenOnly)
 			/* auto-launch apps */
 			if (!wPreferences.flags.nodock && wScreen[j]->dock) {
 				wScreen[j]->last_dock = wScreen[j]->dock;
-				wDockDoAutoLaunch(wScreen[j]->dock, 0);
+				wDockDoAutoLaunch(wScreen[j]->dock);
 			}
 			/* auto-launch apps in clip */
-			if (!wPreferences.flags.noclip) {
-				int i;
-				for (i = 0; i < wScreen[j]->workspace_count; i++) {
-					if (wScreen[j]->workspaces[i]->clip) {
-						wScreen[j]->last_dock = wScreen[j]->workspaces[i]->clip;
-						wDockDoAutoLaunch(wScreen[j]->workspaces[i]->clip, i);
-					}
-				}
+			if (!wPreferences.flags.noclip && wScreen[j]->clip) {
+				wScreen[j]->last_dock = wScreen[j]->clip;
+				wDockDoAutoLaunch(wScreen[j]->clip);
 			}
 			/* auto-launch apps in drawers */
 			if (!wPreferences.flags.nodrawer) {
 				WDrawerChain *dc;
 				for (dc = wScreen[j]->drawers; dc; dc = dc->next) {
 					wScreen[j]->last_dock = dc->adrawer;
-					wDockDoAutoLaunch(dc->adrawer, 0);
+					wDockDoAutoLaunch(dc->adrawer);
 				}
 			}
 		}
-
-		/* go to workspace where we were before restart */
-		if (lastDesktop >= 0)
-			wWorkspaceForceChange(wScreen[j], lastDesktop);
-		else
-			wSessionRestoreLastWorkspace(wScreen[j]);
 	}
 
 	if (w_global.screen_count == 0) {
@@ -833,9 +817,12 @@ static void manageAllWindows(WScreen * scr, int crashRecovery)
 		WMNextEvent(dpy, &ev);
 		WMHandleEvent(&ev);
 	}
-	scr->last_workspace = 0;
-	wWorkspaceForceChange(scr, 0);
+	/* WigNix: what switching to the one desktop used to do */
+	wArrangeIcons(scr, False);
+	wScreenUpdateUsableArea(scr);
+	if (scr->focused_window && scr->focused_window->flags.mapped)
+		wSetFocusTo(scr, scr->focused_window);
 	if (!wPreferences.flags.noclip)
-		wDockShowIcons(scr->workspaces[scr->current_workspace]->clip);
+		wDockShowIcons(scr->clip);
 	scr->flags.startup2 = 0;
 }

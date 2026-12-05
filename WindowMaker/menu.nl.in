@@ -124,7 +124,6 @@
 	"Uitvoeren..." SHEXEC %a(Uitvoeren,Typ uit te voeren commando:)
 	"XTerm" EXEC xterm -sb
 	"Mozilla Firefox" EXEC firefox
-	"Werkruimten" WORKSPACE_MENU
 	"Programma's" MENU
 		"Gimp" SHEXEC gimp >/dev/null
   		"Ghostview" EXEC ghostview %a(GhostView,Voer te bekijken bestand in)

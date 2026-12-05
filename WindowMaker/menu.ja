@@ -109,7 +109,6 @@
 	"情報" END
 	"KTerm" EXEC kterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white
-	"ワークスペース" WORKSPACE_MENU
 	"アプリケーション" MENU
 		"グラフィックス" MENU
 			"Gimp" SHEXEC gimp >/dev/null

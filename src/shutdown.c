@@ -72,9 +72,6 @@ void Shutdown(WShutdownMode mode)
 
 			scr = wScreenWithNumber(i);
 			if (scr) {
-				if (scr->helper_pid)
-					kill(scr->helper_pid, SIGKILL);
-
 				wScreenSaveState(scr);
 
 				if (mode == WSKillMode)
@@ -99,8 +96,6 @@ void Shutdown(WShutdownMode mode)
 #endif
 			scr = wScreenWithNumber(i);
 			if (scr) {
-				if (scr->helper_pid)
-					kill(scr->helper_pid, SIGKILL);
 				wScreenSaveState(scr);
 				RestoreDesktop(scr);
 			}
@@ -159,11 +154,6 @@ static void restoreWindows(WMBag * bag, WMBagIterator iter)
  */
 void RestoreDesktop(WScreen * scr)
 {
-	if (scr->helper_pid > 0) {
-		kill(scr->helper_pid, SIGTERM);
-		scr->helper_pid = 0;
-	}
-
 	XGrabServer(dpy);
 	wDestroyInspectorPanels();
 

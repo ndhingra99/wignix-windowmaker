@@ -17,7 +17,6 @@
 	("Uruchom...", EXEC, "%a(Uruchom,Wpisz komende do uruchomienia:)"),
 	("Terminal",   EXEC, "xterm -T 'Mój ulubiony terminal' -sb"),
 	("Edytor",     EXEC, "xterm -T 'Moj ulubiony edytor' -e vi %a(Edytor,Podaj plik do edycji:)"),
-	("Pulpity",    WORKSPACE_MENU),
 
 	("Aplikacje",
 		("Grafika",

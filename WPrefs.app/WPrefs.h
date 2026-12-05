@@ -163,7 +163,6 @@ Panel *InitMouseSettings(WMWidget *parent);
 Panel *InitPaths(WMWidget *parent);
 Panel *InitPreferences(WMWidget *parent);
 Panel *InitWindowHandling(WMWidget *parent);
-Panel *InitWorkspace(WMWidget *parent);
 
 
 #define FRAME_TOP	105

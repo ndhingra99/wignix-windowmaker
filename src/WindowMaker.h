@@ -166,7 +166,6 @@ typedef enum {
 #define ACTION_ADD		0
 #define ACTION_REMOVE		1
 #define ACTION_CHANGE		2
-#define ACTION_CHANGE_WORKSPACE	3
 #define ACTION_CHANGE_STATE	4
 
 
@@ -202,27 +201,14 @@ typedef enum {
 #define MS_SINGLE_TEXTURE	1
 #define MS_FLAT			2
 
-/* workspace actions */
+/* root window mouse actions */
 #define WA_NONE                 0
 #define WA_SELECT_WINDOWS       1
 #define WA_OPEN_APPMENU         2
 #define WA_OPEN_WINLISTMENU     3
-#define WA_SWITCH_WORKSPACES    4
-#define WA_MOVE_PREVWORKSPACE   5
-#define WA_MOVE_NEXTWORKSPACE   6
 #define WA_SWITCH_WINDOWS       7
 #define WA_MOVE_PREVWINDOW      8
 #define WA_MOVE_NEXTWINDOW      9
-
-/* workspace display position */
-#define WD_NONE		0
-#define WD_CENTER	1
-#define WD_TOP		2
-#define WD_BOTTOM	3
-#define WD_TOPLEFT	4
-#define WD_TOPRIGHT	5
-#define WD_BOTTOMLEFT	6
-#define WD_BOTTOMRIGHT	7
 
 /* titlebar style */
 #define TS_NEW		0
@@ -345,7 +331,6 @@ extern struct WPreferences {
 	char windows_cycling;              /* windoze cycling */
 	char circ_raise;                   /* raise window after Alt-tabbing */
 	char ignore_focus_click;
-	char open_transients_with_parent;  /* open transient window in same workspace as parent */
 	signed char title_justification;   /* titlebar text alignment */
 	int window_title_clearance;
 	int window_title_min_height;
@@ -360,7 +345,6 @@ extern struct WPreferences {
 #endif
 	char no_dithering;                 /* use dithering or not */
 	char no_animations;                /* enable/disable animations */
-	char no_autowrap;                  /* wrap workspace when window is moved to the edge */
 	char window_snapping;              /* enable window snapping */
 	int snap_edge_detect;              /* how far from edge to begin snap */
 	int snap_corner_detect;            /* how far from corner to begin snap */
@@ -390,19 +374,14 @@ extern struct WPreferences {
 
 	int icon_size;                     /* size of the icon */
 	signed char menu_style;            /* menu decoration style */
-	signed char workspace_name_display_position;
 	unsigned int modifier_mask;        /* mask to use as kbd modifier */
 	char *modifier_labels[7];          /* Names of the modifiers */
 
 	unsigned int supports_tiff;        /* Use tiff files */
 
-	char ws_advance;                   /* Create new workspace and advance */
-	char ws_cycle;                     /* Cycle existing workspaces */
 	char save_session_on_exit;         /* automatically save session on exit */
-	char sticky_icons;                 /* If miniwindows will be onmipresent */
 	char dont_confirm_kill;            /* do not confirm Kill application */
 	char disable_miniwindows;
-	char enable_workspace_pager;
 	char ignore_gtk_decoration_hints;
 
 	char dont_blink;                   /* do not blink icon selection */
@@ -470,8 +449,6 @@ extern struct WPreferences {
 	RImage *swtileImage;
 	RImage *swbackImage[9];
 
-	union WTexture *wsmbackTexture;
-
 	char show_clip_title;
 
 	char hot_corners;                  /* let corners execute actions */
@@ -485,7 +462,6 @@ extern struct WPreferences {
 #endif
 		unsigned int nodock:1;                /* don't display the dock */
 		unsigned int noclip:1;                /* don't display the clip */
-		unsigned int clip_merged_in_dock:1;   /* disable clip, switch workspaces with dock */
 		unsigned int nodrawer:1;              /* don't use drawers */
 		unsigned int wrap_appicons_in_dock:1; /* Whether to wrap appicons when Dock is moved up and down */
 		unsigned int noupdates:1;             /* don't require ~/GNUstep (-static) */
@@ -534,20 +510,6 @@ extern struct wmaker_global_variables {
 
 	/* Screens related */
 	int screen_count;
-
-	/*
-	 * Ignore Workspace Change:
-	 * this variable is used to prevent workspace switch while certain
-	 * operations are ongoing.
-	 */
-	Bool ignore_workspace_change;
-
-	/*
-	 * Process WorkspaceMap Event:
-	 * this variable is set when the Workspace Map window is being displayed,
-	 * it is mainly used to avoid re-opening another one at the same time
-	 */
-	Bool process_workspacemap_event;
 
 #ifdef HAVE_INOTIFY
 	struct {
@@ -653,16 +615,10 @@ extern struct wmaker_global_variables {
 /****** Notifications ******/
 extern const char WMNManaged[];
 extern const char WMNUnmanaged[];
-extern const char WMNChangedWorkspace[];
 extern const char WMNChangedState[];
 extern const char WMNChangedFocus[];
 extern const char WMNChangedStacking[];
 extern const char WMNChangedName[];
-
-extern const char WMNWorkspaceCreated[];
-extern const char WMNWorkspaceDestroyed[];
-extern const char WMNWorkspaceChanged[];
-extern const char WMNWorkspaceNameChanged[];
 
 extern const char WMNResetStacking[];
 

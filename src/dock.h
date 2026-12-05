@@ -52,8 +52,6 @@ typedef struct WDock {
     unsigned int lowered:1;
     unsigned int attract_icons:1;      /* If clip should attract app-icons */
 
-    unsigned int lclip_button_pushed:1;
-    unsigned int rclip_button_pushed:1;
 
     struct WMenu *menu;
 
@@ -89,7 +87,7 @@ void wDrawerFillTheGap(WDock *drawer, WAppIcon *aicon, Bool redocking);
 void wDockFinishLaunch(WAppIcon *icon);
 void wDockTrackWindowLaunch(WDock *dock, Window window);
 WAppIcon *wDockFindIconForWindow(WDock *dock, Window window);
-void wDockDoAutoLaunch(WDock *dock, int workspace);
+void wDockDoAutoLaunch(WDock *dock);
 void wDockLaunchWithState(WAppIcon *btn, WSavedState *state);
 void wDockSwap(WDock *dock);
 
@@ -99,7 +97,8 @@ int wDockReceiveDNDDrop(WScreen *scr, XEvent *event);
 
 void wClipIconPaint(WAppIcon *aicon);
 void wClipSaveState(WScreen *scr);
-WMPropList *wClipSaveWorkspaceState(WScreen *scr, int workspace);
+void wClipSaveIcons(WScreen *scr, WMPropList *old_state);
+void wClipRestoreIcons(WScreen *scr);
 WAppIcon *wClipRestoreState(WScreen *scr, WMPropList *clip_state);
 
 void wDrawerIconPaint(WAppIcon *dicon);
@@ -107,14 +106,8 @@ void wDrawersSaveState(WScreen *scr);
 void wDrawersRestoreState(WScreen *scr);
 int wIsADrawer(WAppIcon *aicon);
 
-void wClipUpdateForWorkspaceChange(WScreen *scr, int workspace);
 
-RImage *wClipMakeTile(RImage *normalTile);
 RImage* wDrawerMakeTile(WScreen *scr, RImage *normalTile);
-
-#define WO_FAILED          0
-#define WO_NOT_APPLICABLE  1
-#define WO_SUCCESS         2
 
 typedef enum
 {
@@ -123,6 +116,5 @@ typedef enum
 	P_KEEP_ON_TOP,
 } dockPosition;
 
-int wClipMakeIconOmnipresent(WAppIcon *aicon, int omnipresent);
 
 #endif

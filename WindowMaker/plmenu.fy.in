@@ -10,7 +10,6 @@
  ("Utfiere...", SHEXEC, "%a(Utfiere,Typ út te fieren kommando:)"),
  ("XTerm", EXEC, "xterm -sb"),
  ("Mozilla Firefox", EXEC, "firefox"),
- ("Wurkromten", WORKSPACE_MENU),
  ("Programma's",
   ("Gimp", SHEXEC, "gimp >/dev/null"),
   ("Ghostview", EXEC, "ghostview %a(Fier te besjen bestân yn)"),

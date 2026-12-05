@@ -57,7 +57,6 @@ typedef struct WFrameWindow {
 #endif
     WCoreWindow *right_button;	       /* close button */
 
-    short workspace;		       /* workspace that the window occupies */
 
     short top_width;
     int *title_clearance;

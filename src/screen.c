@@ -52,7 +52,6 @@
 #include "properties.h"
 #include "dock.h"
 #include "resources.h"
-#include "workspace.h"
 #include "session.h"
 #include "balloon.h"
 #include "geomview.h"
@@ -83,7 +82,6 @@ static char STIPPLE_DATA[] = { 0x02, 0x01 };
 static int CantManageScreen = 0;
 
 static WMPropList *dApplications = NULL;
-static WMPropList *dWorkspace;
 static WMPropList *dDock;
 static WMPropList *dClip;
 static WMPropList *dDrawers = NULL;
@@ -94,7 +92,6 @@ static void make_keys(void)
 		return;
 
 	dApplications = WMCreatePLString("Applications");
-	dWorkspace = WMCreatePLString("Workspace");
 	dDock = WMCreatePLString("Dock");
 	dClip = WMCreatePLString("Clip");
 	dDrawers = WMCreatePLString("Drawers");
@@ -578,16 +575,6 @@ static void createInternalWindows(WScreen * scr)
 	    XCreateWindow(dpy, scr->root_win, 0, 0, wPreferences.icon_size,
 			  wPreferences.icon_size, 0, scr->w_depth, CopyFromParent, scr->w_visual, vmask, &attribs);
 
-	/* workspace name */
-	vmask = CWBackPixel | CWSaveUnder | CWOverrideRedirect | CWColormap | CWBorderPixel;
-	attribs.save_under = True;
-	attribs.override_redirect = True;
-	attribs.colormap = scr->w_colormap;
-	attribs.background_pixel = scr->icon_back_texture->normal.pixel;
-	attribs.border_pixel = 0;	/* do not care */
-	scr->workspace_name =
-	    XCreateWindow(dpy, scr->root_win, 0, 0, 10, 10, 0, scr->w_depth,
-			  CopyFromParent, scr->w_visual, vmask, &attribs);
 	scr->mini_screenshot_timeout = 0;
 }
 
@@ -767,8 +754,9 @@ WScreen *wScreenInit(int screen_number)
 
 	wNETWMInitStuff(scr);
 
-	/* create initial workspace */
-	wWorkspaceNew(scr);
+	/* WigNix: the one desktop; its Clip, unless disabled */
+	if (!wPreferences.flags.noclip)
+		scr->clip = wDockCreate(scr, WM_CLIP, NULL);
 
 	/* create shared pixmaps */
 	createPixmaps(scr);
@@ -985,11 +973,7 @@ void wScreenRestoreState(WScreen * scr)
 		wDrawersRestoreState(scr);
 	}
 
-	wWorkspaceRestoreState(scr);
-	/* WigNix: workspaces 1 to 10 always exist (Super+1 to Super+0), whatever
-	 * the saved state says. */
-	while (scr->workspace_count < 10)
-		wWorkspaceNew(scr);
+	wClipRestoreIcons(scr);
 	wScreenUpdateUsableArea(scr);
 }
 
@@ -1032,7 +1016,7 @@ void wScreenSaveState(WScreen * scr)
 			WMPutInPLDictionary(scr->session_state, dClip, foo);
 	}
 
-	wWorkspaceSaveState(scr, old_state);
+	wClipSaveIcons(scr, old_state);
 
 	if (!wPreferences.flags.nodrawer) {
 		wDrawersSaveState(scr);
@@ -1050,9 +1034,6 @@ void wScreenSaveState(WScreen * scr)
 		if (foo != NULL)
 			WMPutInPLDictionary(scr->session_state, dApplications, foo);
 
-		foo = WMGetFromPLDictionary(old_state, dWorkspace);
-		if (foo != NULL)
-			WMPutInPLDictionary(scr->session_state, dWorkspace, foo);
 	}
 
 	/* clean up */
@@ -1250,7 +1231,7 @@ static void hideMiniScreenshot(void *data)
 	WScreen *scr = (WScreen *) data;
 
 	if (time(NULL) < scr->mini_screenshot_timeout) {
-		scr->mini_screenshot_timer = WMAddTimerHandler(WORKSPACE_NAME_FADE_DELAY, hideMiniScreenshot, scr);
+		scr->mini_screenshot_timer = WMAddTimerHandler(MINI_SCREENSHOT_FADE_DELAY, hideMiniScreenshot, scr);
 	} else {
 		XWindowAttributes attr;
 
@@ -1282,7 +1263,7 @@ static void showMiniScreenshot(WScreen *scr, RImage *img)
 	XFlush(dpy);
 
 	scr->mini_screenshot_timeout = time(NULL) + 2;
-	scr->mini_screenshot_timer = WMAddTimerHandler(WORKSPACE_NAME_FADE_DELAY, hideMiniScreenshot, scr);
+	scr->mini_screenshot_timer = WMAddTimerHandler(MINI_SCREENSHOT_FADE_DELAY, hideMiniScreenshot, scr);
 }
 
 void ScreenCapture(WScreen *scr, int mode)

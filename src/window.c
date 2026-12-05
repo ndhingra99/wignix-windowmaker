@@ -57,7 +57,6 @@
 #include "keybind.h"
 #include "stacking.h"
 #include "defaults.h"
-#include "workspace.h"
 #include "xinerama.h"
 #include "appmenu.h"
 #include "appicon.h"
@@ -317,7 +316,7 @@ static void discard_hints_from_gtk(WWindow *wwin)
 	wwin->client_flags.no_resizebar = 0;
 }
 
-void wWindowSetupInitialAttributes(WWindow *wwin, int *level, int *workspace)
+void wWindowSetupInitialAttributes(WWindow *wwin, int *level)
 {
 	WScreen *scr = wwin->screen_ptr;
 
@@ -371,14 +370,13 @@ void wWindowSetupInitialAttributes(WWindow *wwin, int *level, int *workspace)
 			*level = WMNormalLevel;
 		}
 	} else {
-		int tmp_workspace = -1;
 		int tmp_level = INT_MIN;	/* INT_MIN is never used by the window levels */
 
 #ifdef USE_MWM_HINTS
 		wMWMCheckClientHints(wwin);
 #endif	/* USE_MWM_HINTS */
 
-		wNETWMCheckClientHints(wwin, &tmp_level, &tmp_workspace);
+		wNETWMCheckClientHints(wwin, &tmp_level);
 
 		if (wPreferences.ignore_gtk_decoration_hints)
 			discard_hints_from_gtk(wwin);
@@ -405,9 +403,6 @@ void wWindowSetupInitialAttributes(WWindow *wwin, int *level, int *workspace)
 					*level = ownerLevel;
 			}
 		}
-
-		if (tmp_workspace >= 0)
-			*workspace = tmp_workspace % scr->workspace_count;
 	}
 
 	/*
@@ -466,10 +461,6 @@ Bool wWindowObscuresWindow(WWindow *wwin, WWindow *obscured)
 	h1 = wwin->frame->core->height;
 	w2 = obscured->frame->core->width;
 	h2 = obscured->frame->core->height;
-
-	if (!IS_OMNIPRESENT(wwin) && !IS_OMNIPRESENT(obscured)
-	    && wwin->frame->workspace != obscured->frame->workspace)
-		return False;
 
 	if (wwin->frame_x + w1 < obscured->frame_x
 	    || wwin->frame_y + h1 < obscured->frame_y
@@ -717,7 +708,6 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 	int window_level;
 	int wm_state;
 	int foo;
-	int workspace = -1;
 	char *title;
 	Bool withdraw = False;
 	Bool raise = False;
@@ -858,7 +848,7 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 	 * Setup the decoration/window attributes and
 	 * geometry
 	 */
-	wWindowSetupInitialAttributes(wwin, &window_level, &workspace);
+	wWindowSetupInitialAttributes(wwin, &window_level);
 
 	/* Make broken apps behave as a nice app. */
 	if (WFLAGP(wwin, emulate_appicon))
@@ -985,20 +975,6 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 
 		if (win_state->state->maximized > 0)
 			wwin->flags.maximized = win_state->state->maximized;
-
-		if (!IS_OMNIPRESENT(wwin)) {
-			int w = wDefaultGetStartWorkspace(scr, wwin->wm_instance,
-							  wwin->wm_class);
-			if (w < 0 || w >= scr->workspace_count) {
-				workspace = win_state->state->workspace;
-				if (workspace >= scr->workspace_count)
-					workspace = scr->current_workspace;
-			} else {
-				workspace = w;
-			}
-		} else {
-			workspace = scr->current_workspace;
-		}
 	}
 
 	/* if we're restarting, restore saved state (from hints).
@@ -1017,8 +993,6 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 				wwin->old_geometry.width = wstate->w;
 				wwin->old_geometry.height = wstate->h;
 			}
-
-			workspace = wstate->workspace;
 		} else {
 			wstate = NULL;
 		}
@@ -1056,25 +1030,6 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 		wwin->flags.miniaturized = 0;
 		if (wwin->wm_hints)
 			wwin->wm_hints->initial_state = NormalState;
-	}
-
-	/* set workspace on which the window starts */
-	if (workspace >= 0) {
-		if (workspace > scr->workspace_count - 1)
-			workspace = workspace % scr->workspace_count;
-	} else {
-		int w;
-
-		w = wDefaultGetStartWorkspace(scr, wwin->wm_instance, wwin->wm_class);
-
-		if (w >= 0 && w < scr->workspace_count && !(IS_OMNIPRESENT(wwin))) {
-			workspace = w;
-		} else {
-			if (wPreferences.open_transients_with_parent && transientOwner)
-				workspace = transientOwner->frame->workspace;
-			else
-				workspace = scr->current_workspace;
-		}
 	}
 
 	/* setup window geometry */
@@ -1199,11 +1154,6 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 
 	wNETWMPositionSplash(wwin, &x, &y, width, height);
 
-	if (wwin->flags.urgent) {
-		if (!IS_OMNIPRESENT(wwin))
-			wwin->flags.omnipresent ^= 1;
-	}
-
 	/* Create frame, borders and do reparenting */
 	foo = WFF_LEFT_BUTTON | WFF_RIGHT_BUTTON;
 #ifdef XKB_BUTTON_HINT
@@ -1253,7 +1203,6 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 		wFrameWindowHideButton(wwin->frame, foo);
 
 	wwin->frame->child = wwin;
-	wwin->frame->workspace = workspace;
 	wwin->frame->on_click_left = windowIconifyClick;
 
 #ifdef XKB_BUTTON_HINT
@@ -1304,8 +1253,6 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 
 		app = wApplicationCreate(wwin);
 		if (app) {
-			app->last_workspace = workspace;
-
 			/* Do application specific stuff, like setting application
 			 * wide attributes. */
 
@@ -1317,7 +1264,7 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 				if (WFLAGP(app->main_window_desc, start_hidden)) {
 					wwin->flags.hidden = 1;
 				} else {
-					wUnhideApplication(app, False, False);
+					wUnhideApplication(app, False);
 					raise = True;
 				}
 			}
@@ -1335,9 +1282,8 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 
 	XLowerWindow(dpy, window);
 
-	/* if window is in this workspace and should be mapped, then  map it */
-	if (!wwin->flags.miniaturized && (workspace == scr->current_workspace || IS_OMNIPRESENT(wwin))
-	    && !wwin->flags.hidden && !withdraw) {
+	/* if the window should be mapped, then map it */
+	if (!wwin->flags.miniaturized && !wwin->flags.hidden && !withdraw) {
 
 		/* The following "if" is to avoid crashing of clients that expect
 		 * WM_STATE set before they get mapped. Else WM_STATE is set later,
@@ -1395,7 +1341,7 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 		wwin->prev = NULL;
 	}
 
-	/* WigNix: the application's icon joins the row of this workspace. */
+	/* WigNix: the application's icon joins the row. */
 	if (wPreferences.auto_arrange_icons)
 		wArrangeIcons(scr, True);
 
@@ -1414,7 +1360,7 @@ WWindow *wManageWindow(WScreen *scr, Window window)
 	/* Final preparations before window is ready to go */
 	wFrameWindowChangeState(wwin->frame, WS_UNFOCUSED);
 
-	if (!wwin->flags.miniaturized && workspace == scr->current_workspace && !wwin->flags.hidden) {
+	if (!wwin->flags.miniaturized && !wwin->flags.hidden) {
 		if (((transientOwner && transientOwner->flags.focused)
 		     || wPreferences.auto_focus) && !WFLAGP(wwin, no_focusable)) {
 
@@ -1476,7 +1422,6 @@ WWindow *wManageInternalWindow(WScreen *scr, Window window, Window owner,
 
 	wwin->flags.internal_window = 1;
 
-	wwin->client_flags.omnipresent = 1;
 	wwin->client_flags.no_shadeable = 1;
 	wwin->client_flags.no_resizable = 1;
 	wwin->client_flags.no_miniaturizable = 1;
@@ -1523,7 +1468,6 @@ WWindow *wManageInternalWindow(WScreen *scr, Window window, Window owner,
 	wFrameWindowHideButton(wwin->frame, WFF_RIGHT_BUTTON);
 
 	wwin->frame->child = wwin;
-	wwin->frame->workspace = wwin->screen_ptr->current_workspace;
 
 #ifdef XKB_BUTTON_HINT
 	if (wPreferences.modelock)
@@ -1759,8 +1703,7 @@ void wUnmanageWindow(WWindow *wwin, Bool restore, Bool destroyed)
 
 	wWindowDestroy(wwin);
 
-	/* WigNix: an application with no window left in this workspace leaves
-	 * its row. */
+	/* WigNix: an application with no window left leaves the row. */
 	if (wPreferences.auto_arrange_icons)
 		wArrangeIcons(scr, True);
 	XFlush(dpy);
@@ -1812,7 +1755,7 @@ void wWindowSingleFocus(WWindow *wwin)
 		wWindowConfigure(wwin, x, y, wwin->client.width, wwin->client.height);
 }
 
-void wWindowFocusPrev(WWindow *wwin, Bool inSameWorkspace)
+void wWindowFocusPrev(WWindow *wwin)
 {
 	WWindow *tmp;
 
@@ -1823,14 +1766,10 @@ void wWindowFocusPrev(WWindow *wwin, Bool inSameWorkspace)
 	while (tmp->prev)
 		tmp = tmp->prev;
 
-	if (inSameWorkspace)
-		while (tmp && (tmp->frame->workspace != wwin->frame->workspace))
-			tmp = tmp->next;
-
 	wWindowSingleFocus(tmp);
 }
 
-void wWindowFocusNext(WWindow *wwin, Bool inSameWorkspace)
+void wWindowFocusNext(WWindow *wwin)
 {
 	WWindow *tmp;
 
@@ -1838,9 +1777,6 @@ void wWindowFocusNext(WWindow *wwin, Bool inSameWorkspace)
 		return;
 
 	tmp = wwin->prev;
-	if (inSameWorkspace)
-		while (tmp && (tmp->frame->workspace != wwin->frame->workspace))
-			tmp = tmp->prev;
 
 	wWindowSingleFocus(tmp);
 }
@@ -2090,84 +2026,6 @@ void wWindowCropSize(WWindow *wwin, unsigned int maxW, unsigned int maxH,
 
 	if (*height > maxH)
 		*height = maxH - (maxH - baseH) % hinc;
-}
-
-void wWindowChangeWorkspace(WWindow *wwin, int workspace)
-{
-	WScreen *scr = wwin->screen_ptr;
-	WApplication *wapp;
-	int unmap = 0;
-
-	if (workspace >= scr->workspace_count || workspace < 0 || workspace == wwin->frame->workspace)
-		return;
-
-	if (workspace != scr->current_workspace) {
-		/* Sent to other workspace. Unmap window */
-		if ((wwin->flags.mapped
-		     || wwin->flags.shaded || (wwin->flags.miniaturized && !wPreferences.sticky_icons))
-		    && !IS_OMNIPRESENT(wwin) && !wwin->flags.changing_workspace) {
-
-			wapp = wApplicationOf(wwin->main_window);
-			if (wapp)
-				wapp->last_workspace = workspace;
-
-			if (wwin->flags.miniaturized) {
-				if (wwin->icon) {
-					XUnmapWindow(dpy, wwin->icon->core->window);
-					wwin->icon->mapped = 0;
-				}
-			} else {
-				unmap = 1;
-				wSetFocusTo(scr, NULL);
-			}
-		}
-	} else {
-		/* brought to current workspace. Map window */
-		if (wwin->flags.miniaturized && !wPreferences.sticky_icons) {
-			if (wwin->icon) {
-				XMapWindow(dpy, wwin->icon->core->window);
-				wwin->icon->mapped = 1;
-			}
-		} else if (!wwin->flags.mapped && !(wwin->flags.miniaturized || wwin->flags.hidden)) {
-			wWindowMap(wwin);
-		}
-	}
-	if (!IS_OMNIPRESENT(wwin)) {
-		int oldWorkspace = wwin->frame->workspace;
-		wwin->frame->workspace = workspace;
-		WMPostNotificationName(WMNChangedWorkspace, wwin, (void *)(uintptr_t) oldWorkspace);
-	}
-
-	if (unmap)
-		wWindowUnmap(wwin);
-
-	/* WigNix: the application's icon follows its windows between workspaces. */
-	if (wPreferences.auto_arrange_icons)
-		wArrangeIcons(scr, True);
-}
-
-void wWindowChangeWorkspaceRelative(WWindow *wwin, int amount)
-{
-	WScreen *scr = wwin->screen_ptr;
-	int w = scr->current_workspace + amount;
-
-	if (amount < 0) {
-		if (w >= 0) {
-			wWindowChangeWorkspace(wwin, w);
-		} else if (wPreferences.ws_cycle) {
-			wWindowChangeWorkspace(wwin, scr->workspace_count + w);
-		}
-	} else if (amount > 0) {
-		if (w < scr->workspace_count) {
-			wWindowChangeWorkspace(wwin, w);
-		} else if (wPreferences.ws_advance) {
-			int workspace = WMIN(w, MAX_WORKSPACES - 1);
-			wWorkspaceMake(scr, workspace);
-			wWindowChangeWorkspace(wwin, workspace);
-		} else if (wPreferences.ws_cycle) {
-			wWindowChangeWorkspace(wwin, w % scr->workspace_count);
-		}
-	}
 }
 
 void wWindowSynthConfigureNotify(WWindow *wwin)
@@ -2519,7 +2377,7 @@ void wWindowSaveState(WWindow *wwin)
 	int i;
 
 	memset(data, 0, sizeof(long) * 10);
-	data[0] = wwin->frame->workspace;
+	/* data[0] held the workspace */
 	data[1] = wwin->flags.miniaturized;
 	data[2] = wwin->flags.shaded;
 	data[3] = wwin->flags.hidden;
@@ -2567,7 +2425,6 @@ static int getSavedState(Window window, WSavedState ** state)
 
 	*state = wmalloc(sizeof(WSavedState));
 
-	(*state)->workspace = data[0];
 	(*state)->miniaturized = data[1];
 	(*state)->shaded = data[2];
 	(*state)->hidden = data[3];
@@ -2917,15 +2774,6 @@ static void release_wwindowstate(WWindowState *wstate)
 
 	wfree(wstate->state);
 	wfree(wstate);
-}
-
-void wWindowSetOmnipresent(WWindow *wwin, Bool flag)
-{
-	if (wwin->flags.omnipresent == flag)
-		return;
-
-	wwin->flags.omnipresent = flag;
-	WMPostNotificationName(WMNChangedState, wwin, "omnipresent");
 }
 
 static void resizebarMouseDown(WCoreWindow *sender, void *data, XEvent *event)

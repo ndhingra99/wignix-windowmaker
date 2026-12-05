@@ -101,11 +101,7 @@ wmaker_SOURCES = 	\
 	winspector.h \
 	winspector.c \
 	wmspec.h \
-	wmspec.c \
-	workspace.c \
-	workspace.h \
-	wsmap.c \
-	wsmap.h
+	wmspec.c
 
 if USE_DOCK_XDND
 wmaker_SOURCES += xdnd.c

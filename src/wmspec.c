@@ -38,7 +38,6 @@
 #include "WindowMaker.h"
 #include "window.h"
 #include "screen.h"
-#include "workspace.h"
 #include "framewin.h"
 #include "actions.h"
 #include "client.h"
@@ -249,14 +248,11 @@ static atomitem_t atomNames[] = {
 #define _NET_WM_MOVERESIZE_CANCEL           11	/* cancel operation */
 
 static void observer(void *self, WMNotification *notif);
-static void wsobserver(void *self, WMNotification *notif);
 
 static void updateClientList(WScreen *scr);
 static void updateClientListStacking(WScreen *scr, WWindow *);
 
-static void updateWorkspaceNames(WScreen *scr);
-static void updateCurrentWorkspace(WScreen *scr);
-static void updateWorkspaceCount(WScreen *scr);
+static void updateDesktops(WScreen *scr);
 static void wNETWMShowingDesktop(WScreen *scr, Bool show);
 
 typedef struct NetData {
@@ -328,7 +324,6 @@ static void setSupportedHints(WScreen *scr)
 	atom[i++] = net_wm_action_maximize_horz;
 	atom[i++] = net_wm_action_maximize_vert;
 	atom[i++] = net_wm_action_fullscreen;
-	atom[i++] = net_wm_action_change_desktop;
 	atom[i++] = net_wm_action_close;
 
 	atom[i++] = net_wm_strut;
@@ -354,43 +349,16 @@ static void setSupportedHints(WScreen *scr)
 
 void wNETWMUpdateDesktop(WScreen *scr)
 {
-	long *views, sizes[2];
-	int count, i;
+	long views[2] = { 0, 0 }, sizes[2];
 
-	if (scr->workspace_count == 0)
-		return;
-
-	count = scr->workspace_count * 2;
-	views = wmalloc(sizeof(long) * count);
 	sizes[0] = scr->scr_width;
 	sizes[1] = scr->scr_height;
-
-	for (i = 0; i < scr->workspace_count; i++) {
-		views[2 * i + 0] = 0;
-		views[2 * i + 1] = 0;
-	}
 
 	XChangeProperty(dpy, scr->root_win, net_desktop_geometry, XA_CARDINAL, 32,
 			PropModeReplace, (unsigned char *)sizes, 2);
 
 	XChangeProperty(dpy, scr->root_win, net_desktop_viewport, XA_CARDINAL, 32,
-			PropModeReplace, (unsigned char *)views, count);
-
-	wfree(views);
-}
-
-int wNETWMGetCurrentDesktopFromHint(WScreen *scr)
-{
-	int count;
-	unsigned char *prop;
-
-	prop = PropGetCheckProperty(scr->root_win, net_current_desktop, XA_CARDINAL, 0, 1, &count);
-	if (prop) {
-		int desktop = *(long *)prop;
-		XFree(prop);
-		return desktop;
-	}
-	return -1;
+			PropModeReplace, (unsigned char *)views, 2);
 }
 
 static RImage *makeRImageFromARGBData(unsigned long *data)
@@ -634,15 +602,11 @@ static void wNETWMShowingDesktop(WScreen *scr, Bool show)
 		scr->netdata->show_desktop = wins;
 		updateShowDesktop(scr, True);
 	} else if (scr->netdata->show_desktop != NULL) {
-		/* FIXME: get rid of workspace flashing ! */
-		int ws = scr->current_workspace;
 		WWindow **tmp;
 		for (tmp = scr->netdata->show_desktop; *tmp; ++tmp) {
 			wDeiconifyWindow(*tmp);
 			(*tmp)->flags.net_show_desktop = 0;
 		}
-		if (ws != scr->current_workspace)
-			wWorkspaceChange(scr, ws);
 		wfree(scr->netdata->show_desktop);
 		scr->netdata->show_desktop = NULL;
 		updateShowDesktop(scr, False);
@@ -687,24 +651,19 @@ void wNETWMInitStuff(WScreen *scr)
 
 	WMAddNotificationObserver(observer, data, WMNManaged, NULL);
 	WMAddNotificationObserver(observer, data, WMNUnmanaged, NULL);
-	WMAddNotificationObserver(observer, data, WMNChangedWorkspace, NULL);
 	WMAddNotificationObserver(observer, data, WMNChangedState, NULL);
 	WMAddNotificationObserver(observer, data, WMNChangedFocus, NULL);
 	WMAddNotificationObserver(observer, data, WMNChangedStacking, NULL);
 	WMAddNotificationObserver(observer, data, WMNChangedName, NULL);
 
-	WMAddNotificationObserver(wsobserver, data, WMNWorkspaceCreated, NULL);
-	WMAddNotificationObserver(wsobserver, data, WMNWorkspaceDestroyed, NULL);
-	WMAddNotificationObserver(wsobserver, data, WMNWorkspaceChanged, NULL);
-	WMAddNotificationObserver(wsobserver, data, WMNWorkspaceNameChanged, NULL);
-
 	updateClientList(scr);
 	updateClientListStacking(scr, NULL);
-	updateWorkspaceCount(scr);
-	updateWorkspaceNames(scr);
+	updateDesktops(scr);
+	wNETWMUpdateDesktop(scr);
 	updateShowDesktop(scr, False);
 
 	wScreenUpdateUsableArea(scr);
+	wNETWMUpdateWorkarea(scr);
 }
 
 void wNETWMCleanup(WScreen *scr)
@@ -751,9 +710,6 @@ void wNETWMUpdateActions(WWindow *wwin, Bool del)
 	/*    if (!WFLAGP(wwin, no_fullscreen)) */
 	action[i++] = net_wm_action_fullscreen;
 
-	/*    if (!WFLAGP(wwin, no_change_desktop)) */
-	action[i++] = net_wm_action_change_desktop;
-
 	if (!WFLAGP(wwin, no_closable))
 		action[i++] = net_wm_action_close;
 
@@ -764,7 +720,7 @@ void wNETWMUpdateActions(WWindow *wwin, Bool del)
 void wNETWMUpdateWorkarea(WScreen *scr)
 {
 	WArea total_usable;
-	int nb_workspace;
+	long property_value[4];
 
 	if (!scr->netdata) {
 		/* If the _NET_xxx were not initialised, it not necessary to do anything */
@@ -804,26 +760,12 @@ void wNETWMUpdateWorkarea(WScreen *scr)
 
 	}
 
-	/* We are expected to repeat the information for each workspace */
-	if (scr->workspace_count == 0)
-		nb_workspace = 1;
-	else
-		nb_workspace = scr->workspace_count;
-
-	{
-		long property_value[nb_workspace * 4];
-		int i;
-
-		for (i = 0; i < nb_workspace; i++) {
-			property_value[4 * i + 0] = total_usable.x1;
-			property_value[4 * i + 1] = total_usable.y1;
-			property_value[4 * i + 2] = total_usable.x2 - total_usable.x1;
-			property_value[4 * i + 3] = total_usable.y2 - total_usable.y1;
-		}
-
-		XChangeProperty(dpy, scr->root_win, net_workarea, XA_CARDINAL, 32, PropModeReplace,
-		                (unsigned char *) property_value, nb_workspace * 4);
-	}
+	property_value[0] = total_usable.x1;
+	property_value[1] = total_usable.y1;
+	property_value[2] = total_usable.x2 - total_usable.x1;
+	property_value[3] = total_usable.y2 - total_usable.y1;
+	XChangeProperty(dpy, scr->root_win, net_workarea, XA_CARDINAL, 32, PropModeReplace,
+	                (unsigned char *) property_value, 4);
 }
 
 /* WigNix: panels (the menu bar) and desktop windows place themselves. */
@@ -975,42 +917,18 @@ static void updateClientListStacking(WScreen *scr, WWindow *wwin_excl)
 	XFlush(dpy);
 }
 
-static void updateWorkspaceCount(WScreen *scr)
-{				/* changeable */
-	long count;
-
-	count = scr->workspace_count;
+/* WigNix: there is one desktop, the first and only. */
+static void updateDesktops(WScreen *scr)
+{
+	static const char name[] = "Desktop";
+	long count = 1, current = 0;
 
 	XChangeProperty(dpy, scr->root_win, net_number_of_desktops, XA_CARDINAL,
 			32, PropModeReplace, (unsigned char *)&count, 1);
-}
-
-static void updateCurrentWorkspace(WScreen *scr)
-{				/* changeable */
-	long count;
-
-	count = scr->current_workspace;
-
 	XChangeProperty(dpy, scr->root_win, net_current_desktop, XA_CARDINAL, 32,
-			PropModeReplace, (unsigned char *)&count, 1);
-}
-
-static void updateWorkspaceNames(WScreen *scr)
-{
-	char buf[MAX_WORKSPACES * (MAX_WORKSPACENAME_WIDTH + 1)], *pos;
-	unsigned int i, len, curr_size;
-
-	pos = buf;
-	len = 0;
-	for (i = 0; i < scr->workspace_count; i++) {
-		curr_size = strlen(scr->workspaces[i]->name);
-		strncpy(pos, scr->workspaces[i]->name, sizeof(pos) - 1);
-		pos += (curr_size + 1);
-		len += (curr_size + 1);
-	}
-
+			PropModeReplace, (unsigned char *)&current, 1);
 	XChangeProperty(dpy, scr->root_win, net_desktop_names, utf8_string, 8,
-			PropModeReplace, (unsigned char *)buf, len);
+			PropModeReplace, (unsigned char *)name, sizeof(name));
 }
 
 static void updateFocusHint(WScreen *scr)
@@ -1026,20 +944,18 @@ static void updateFocusHint(WScreen *scr)
 			PropModeReplace, (unsigned char *)&window, 1);
 }
 
-static void updateWorkspaceHint(WWindow *wwin, Bool fake, Bool del)
+static void updateDesktopHint(WWindow *wwin, Bool del)
 {
-	long l;
+	long l = 0;
 
-	if (del) {
+	if (del)
 		XDeleteProperty(dpy, wwin->client_win, net_wm_desktop);
-	} else {
-		l = ((fake || IS_OMNIPRESENT(wwin)) ? -1 : wwin->frame->workspace);
+	else
 		XChangeProperty(dpy, wwin->client_win, net_wm_desktop, XA_CARDINAL,
 				32, PropModeReplace, (unsigned char *)&l, 1);
-	}
 }
 
-static void updateStateHint(WWindow *wwin, Bool changedWorkspace, Bool del)
+static void updateStateHint(WWindow *wwin, Bool del)
 {				/* changeable */
 	if (del) {
 		XDeleteProperty(dpy, wwin->client_win, net_wm_state);
@@ -1050,11 +966,6 @@ static void updateStateHint(WWindow *wwin, Bool changedWorkspace, Bool del)
 		Atom state[15];	/* nr of defined state atoms */
 		int i = 0;
 
-		if (changedWorkspace || (wPreferences.sticky_icons && !IS_OMNIPRESENT(wwin)))
-			updateWorkspaceHint(wwin, False, False);
-
-		if (IS_OMNIPRESENT(wwin))
-			state[i++] = net_wm_state_sticky;
 		if (wwin->flags.shaded)
 			state[i++] = net_wm_state_shaded;
 		if (wwin->flags.maximized & MAX_HORIZONTAL)
@@ -1068,12 +979,6 @@ static void updateStateHint(WWindow *wwin, Bool changedWorkspace, Bool del)
 		if ((wwin->flags.hidden || wwin->flags.miniaturized) && !wwin->flags.net_show_desktop) {
 			state[i++] = net_wm_state_hidden;
 			state[i++] = net_wm_state_skip_pager;
-
-			if (wwin->flags.miniaturized && wPreferences.sticky_icons) {
-				if (!IS_OMNIPRESENT(wwin))
-					updateWorkspaceHint(wwin, True, False);
-				state[i++] = net_wm_state_sticky;
-			}
 		}
 		if (WFLAGP(wwin, sunken))
 			state[i++] = net_wm_state_below;
@@ -1216,12 +1121,7 @@ static int getWindowLayer(WWindow *wwin)
 static void doStateAtom(WWindow *wwin, Atom state, int set, Bool init)
 {
 	if (state == net_wm_state_sticky) {
-		if (set == _NET_WM_STATE_TOGGLE)
-			set = !IS_OMNIPRESENT(wwin);
-
-		if (set != wwin->flags.omnipresent)
-			wWindowSetOmnipresent(wwin, set);
-
+		/* WigNix: one desktop, every window is on it */
 	} else if (state == net_wm_state_shaded) {
 		if (set == _NET_WM_STATE_TOGGLE)
 			set = !wwin->flags.shaded;
@@ -1351,7 +1251,6 @@ static Bool handleWindowType(WWindow *wwin, Atom type, int *layer)
 		wwin->client_flags.no_resizebar = 1;
 		wwin->client_flags.no_shadeable = 1;
 		wwin->client_flags.no_movable = 1;
-		wwin->client_flags.omnipresent = 1;
 		wwin->client_flags.skip_window_list = 1;
 		wwin->client_flags.skip_switchpanel = 1;
 		wwin->client_flags.dont_move_off = 1;
@@ -1367,7 +1266,6 @@ static Bool handleWindowType(WWindow *wwin, Atom type, int *layer)
 		wwin->client_flags.no_resizebar = 1;
 		wwin->client_flags.no_shadeable = 1;
 		wwin->client_flags.no_movable = 1;
-		wwin->client_flags.omnipresent = 1;
 		wwin->client_flags.skip_window_list = 1;
 		wwin->client_flags.skip_switchpanel = 1;
 		wwin->client_flags.dont_move_off = 1;
@@ -1438,7 +1336,6 @@ static Bool handleWindowType(WWindow *wwin, Atom type, int *layer)
 		wwin->client_flags.no_resizebar = 1;
 		wwin->client_flags.no_shadeable = 1;
 		wwin->client_flags.no_movable = 1;
-		wwin->client_flags.omnipresent = 1;
 		wwin->client_flags.skip_window_list = 1;
 		wwin->client_flags.skip_switchpanel = 1;
 		wwin->client_flags.dont_move_off = 1;
@@ -1522,25 +1419,12 @@ static void updateWindowType(WWindow *wwin)
 	}
 }
 
-void wNETWMCheckClientHints(WWindow *wwin, int *layer, int *workspace)
+void wNETWMCheckClientHints(WWindow *wwin, int *layer)
 {
 	Atom type_ret;
 	int fmt_ret, i;
 	unsigned long nitems_ret, bytes_after_ret;
 	long *data = NULL;
-
-	if (XGetWindowProperty(dpy, wwin->client_win, net_wm_desktop, 0, 1, False,
-			       XA_CARDINAL, &type_ret, &fmt_ret, &nitems_ret,
-			       &bytes_after_ret, (unsigned char **)&data) == Success && data) {
-
-		long desktop = *data;
-		XFree(data);
-
-		if (desktop == -1)
-			wwin->client_flags.omnipresent = 1;
-		else
-			*workspace = desktop;
-	}
 
 	if (XGetWindowProperty(dpy, wwin->client_win, net_wm_state, 0, 1, False,
 			       XA_ATOM, &type_ret, &fmt_ret, &nitems_ret,
@@ -1651,37 +1535,6 @@ void wNETWMCheckInitialFrameState(WWindow *wwin)
 	updateWindowOpacity(wwin);
 }
 
-static void handleDesktopNames(WScreen *scr)
-{
-	unsigned long nitems_ret, bytes_after_ret;
-	char *data, *names[32];
-	int fmt_ret, i, n;
-	Atom type_ret;
-
-	if (XGetWindowProperty(dpy, scr->root_win, net_desktop_names, 0, 1, False,
-			       utf8_string, &type_ret, &fmt_ret, &nitems_ret,
-			       &bytes_after_ret, (unsigned char **)&data) != Success)
-		return;
-
-	if (data == NULL)
-		return;
-
-	if (type_ret != utf8_string || fmt_ret != 8)
-		return;
-
-	n = 0;
-	names[n] = data;
-	for (i = 0; i < nitems_ret; i++) {
-		if (data[i] == 0) {
-			n++;
-			names[n] = &data[i];
-		} else if (*names[n] == 0) {
-			names[n] = &data[i];
-			wWorkspaceRename(scr, n, names[n]);
-		}
-	}
-}
-
 Bool wNETWMProcessClientMessage(XClientMessageEvent *event)
 {
 	WScreen *scr;
@@ -1693,39 +1546,16 @@ Bool wNETWMProcessClientMessage(XClientMessageEvent *event)
 
 	scr = wScreenForWindow(event->window);
 	if (scr) {
-		/* generic client messages */
-		if (event->message_type == net_current_desktop) {
-			wWorkspaceChange(scr, event->data.l[0]);
-			return True;
-
-		} else if (event->message_type == net_number_of_desktops) {
-			long value;
-
-			value = event->data.l[0];
-			if (value > scr->workspace_count) {
-				wWorkspaceMake(scr, value - scr->workspace_count);
-			} else if (value < scr->workspace_count) {
-				int i;
-				Bool rebuild = False;
-
-				for (i = scr->workspace_count - 1; i >= value; i--) {
-					if (!wWorkspaceDelete(scr, i)) {
-						rebuild = True;
-						break;
-					}
-				}
-
-				if (rebuild)
-					updateWorkspaceCount(scr);
-			}
+		/* generic client messages; WigNix: there is one desktop, so
+		 * requests to change the desktops are taken and ignored */
+		if (event->message_type == net_current_desktop
+		    || event->message_type == net_number_of_desktops
+		    || event->message_type == net_desktop_names) {
+			updateDesktops(scr);
 			return True;
 
 		} else if (event->message_type == net_showing_desktop) {
 			wNETWMShowingDesktop(scr, event->data.l[0]);
-			return True;
-
-		} else if (event->message_type == net_desktop_names) {
-			handleDesktopNames(scr);
 			return True;
 		}
 	}
@@ -1737,19 +1567,8 @@ Bool wNETWMProcessClientMessage(XClientMessageEvent *event)
 		return False;
 
 	if (event->message_type == net_active_window) {
-		/*
-		 * Satisfy a client's focus request only if
-		 * - request comes from a pager, or
-		 * - it's explicitly allowed in Advanced Options, or
-		 * - giving the client the focus does not cause a change in
-		 *   the active workspace (XXX: or the active head if Xinerama)
-		 */
-		if (wwin->frame->workspace == wwin->screen_ptr->current_workspace /* No workspace change */
-		    || event->data.l[0] == 2 /* Requested by pager */
-		    || WFLAGP(wwin, focus_across_wksp) /* Explicitly allowed */) {
-				wNETWMShowingDesktop(wwin->screen_ptr, False);
-				wMakeWindowVisible(wwin);
-		}
+		wNETWMShowingDesktop(wwin->screen_ptr, False);
+		wMakeWindowVisible(wwin);
 		return True;
 
 	} else if (event->message_type == net_wm_moveresize) {
@@ -1847,7 +1666,7 @@ Bool wNETWMProcessClientMessage(XClientMessageEvent *event)
 						wGetHeadForWindow(wwin));
 			}
 		}
-		updateStateHint(wwin, False, False);
+		updateStateHint(wwin, False);
 		return True;
 
 	} else if (event->message_type == net_wm_handled_icons || event->message_type == net_wm_icon_geometry) {
@@ -1855,15 +1674,7 @@ Bool wNETWMProcessClientMessage(XClientMessageEvent *event)
 		return True;
 
 	} else if (event->message_type == net_wm_desktop) {
-		long desktop = event->data.l[0];
-
-		if (desktop == -1) {
-			wWindowSetOmnipresent(wwin, True);
-		} else {
-			if (IS_OMNIPRESENT(wwin))
-				wWindowSetOmnipresent(wwin, False);
-			wWindowChangeWorkspace(wwin, desktop);
-		}
+		updateDesktopHint(wwin, False);
 		return True;
 
 #ifdef USE_XINERAMA
@@ -1981,13 +1792,13 @@ static void observer(void *self, WMNotification *notif)
 {
 	WWindow *wwin = (WWindow *) WMGetNotificationObject(notif);
 	const char *name = WMGetNotificationName(notif);
-	void *data = WMGetNotificationClientData(notif);
 	NetData *ndata = (NetData *) self;
 
 	if (strcmp(name, WMNManaged) == 0 && wwin) {
 		updateClientList(wwin->screen_ptr);
 		updateClientListStacking(wwin->screen_ptr, NULL);
-		updateStateHint(wwin, True, False);
+		updateDesktopHint(wwin, False);
+		updateStateHint(wwin, False);
 
 		updateStrut(wwin->screen_ptr, wwin->client_win, False);
 		updateStrut(wwin->screen_ptr, wwin->client_win, True);
@@ -1995,49 +1806,23 @@ static void observer(void *self, WMNotification *notif)
 	} else if (strcmp(name, WMNUnmanaged) == 0 && wwin) {
 		updateClientList(wwin->screen_ptr);
 		updateClientListStacking(wwin->screen_ptr, wwin);
-		updateWorkspaceHint(wwin, False, True);
-		updateStateHint(wwin, False, True);
+		updateDesktopHint(wwin, True);
+		updateStateHint(wwin, True);
 		wNETWMUpdateActions(wwin, True);
 
 		updateStrut(wwin->screen_ptr, wwin->client_win, False);
 		wScreenUpdateUsableArea(wwin->screen_ptr);
 	} else if (strcmp(name, WMNResetStacking) == 0 && wwin) {
 		updateClientListStacking(wwin->screen_ptr, NULL);
-		updateStateHint(wwin, False, False);
+		updateStateHint(wwin, False);
 	} else if (strcmp(name, WMNChangedStacking) == 0 && wwin) {
 		updateClientListStacking(wwin->screen_ptr, NULL);
-		updateStateHint(wwin, False, False);
+		updateStateHint(wwin, False);
 	} else if (strcmp(name, WMNChangedFocus) == 0 && wwin) {
 		updateFocusHint(ndata->scr);
-		updateStateHint(wwin, False, False);
-	} else if (strcmp(name, WMNChangedWorkspace) == 0 && wwin) {
-		updateWorkspaceHint(wwin, False, False);
-		updateStateHint(wwin, True, False);
+		updateStateHint(wwin, False);
 	} else if (strcmp(name, WMNChangedState) == 0 && wwin) {
-		updateStateHint(wwin, !strcmp(data, "omnipresent"), False);
-	}
-}
-
-static void wsobserver(void *self, WMNotification *notif)
-{
-	WScreen *scr = (WScreen *) WMGetNotificationObject(notif);
-	const char *name = WMGetNotificationName(notif);
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) self;
-
-	if (strcmp(name, WMNWorkspaceCreated) == 0) {
-		updateWorkspaceCount(scr);
-		updateWorkspaceNames(scr);
-		wNETWMUpdateWorkarea(scr);
-	} else if (strcmp(name, WMNWorkspaceDestroyed) == 0) {
-		updateWorkspaceCount(scr);
-		updateWorkspaceNames(scr);
-		wNETWMUpdateWorkarea(scr);
-	} else if (strcmp(name, WMNWorkspaceChanged) == 0) {
-		updateCurrentWorkspace(scr);
-	} else if (strcmp(name, WMNWorkspaceNameChanged) == 0) {
-		updateWorkspaceNames(scr);
+		updateStateHint(wwin, False);
 	}
 }
 

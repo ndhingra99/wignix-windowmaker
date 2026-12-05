@@ -40,7 +40,6 @@
 #include "winmenu.h"
 #include "stacking.h"
 #include "xinerama.h"
-#include "workspace.h"
 #include "dialog.h"
 #include "rootmenu.h"
 #include "switchmenu.h"
@@ -1807,24 +1806,7 @@ static void menuMouseDown(WObjDescriptor * desc, XEvent * event)
 	if ((entry_no >= 0) && (entry_no < menu->entry_no)) {
 		entry = menu->entries[entry_no];
 
-		if (!close_on_exit && (bev->state & ControlMask) && smenu && entry->flags.editable) {
-			char buffer[128];
-			char *name;
-			int number = entry_no - 3; /* Entries "New", "Destroy Last" and "Last Used" appear before workspaces */
-
-			name = wstrdup(scr->workspaces[number]->name);
-			snprintf(buffer, sizeof(buffer), _("Type the name for workspace %i:"), number + 1);
-
-			wMenuUnmap(scr->root_menu);
-
-			if (wInputDialog(scr, _("Rename Workspace"), buffer, &name))
-				wWorkspaceRename(scr, number, name);
-
-			if (name)
-				wfree(name);
-
-			goto byebye;
-		} else if (bev->state & ControlMask) {
+		if (bev->state & ControlMask) {
 			goto byebye;
 		}
 
@@ -2333,13 +2315,6 @@ void wMenuSaveState(WScreen * scr)
 
 	if (saveMenuRecurs(menus, scr, scr->root_menu))
 		save_menus = 1;
-
-	if (scr->workspace_menu && scr->workspace_menu->flags.buttoned) {
-		key = WMCreatePLString("WorkspaceMenu");
-		saveMenuInfo(menus, scr->workspace_menu, key);
-		WMReleasePropList(key);
-		save_menus = 1;
-	}
 
 	if (save_menus) {
 		key = WMCreatePLString("Menus");

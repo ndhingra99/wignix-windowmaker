@@ -47,11 +47,6 @@ typedef struct WReservedArea {
 } WReservedArea;
 
 
-typedef struct WAppIconChain {
-    struct WAppIcon *aicon;
-    struct WAppIconChain *next;
-} WAppIconChain;
-
 
 /* Drawers, which are docks, really */
 typedef struct WDrawerChain {
@@ -118,12 +113,7 @@ typedef struct _WScreen {
 
     int window_count;		       /* number of windows in window_list */
 
-    int workspace_count;	       /* number of workspaces */
-
-    struct WWorkspace **workspaces;    /* workspace array */
-
-    int current_workspace;	       /* current workspace number */
-    int last_workspace;		       /* last used workspace number */
+    struct WDock *clip;		       /* WigNix: the Clip, of the one desktop */
 
 
     WReservedArea *reservedAreas;      /* used to build totalUsableArea */
@@ -159,8 +149,6 @@ typedef struct _WScreen {
     XFontStruct *tech_draw_font;       /* font for tech draw style geom view
                                           needs to be a core font so we can
                                           use it with a XORing GC */
-
-    WMFont *workspace_name_font;
 
     WMColor *select_color;
     WMColor *select_text_color;
@@ -231,10 +219,8 @@ typedef struct _WScreen {
 
     struct WMenu *root_menu;	       /* root window menu */
     struct WMenu *switch_menu;	       /* window list menu */
-    struct WMenu *workspace_menu;      /* workspace operation */
     struct WMenu *window_menu;	       /* window command menu */
     struct WMenu *icon_menu;	       /* icon/appicon menu */
-    struct WMenu *workspace_submenu;   /* workspace list for window_menu */
 
     struct WDock *dock;		       /* the application dock */
     struct WMenu *dock_pos_menu;       /* Dock position menu */
@@ -242,13 +228,9 @@ typedef struct _WScreen {
     Window dock_shadow;		       /* shadow for dock buttons */
     struct WAppIcon *clip_icon;        /* The clip main icon, or the dock's, if they are merged */
     struct WMenu *clip_menu;           /* Menu for clips */
-    struct WMenu *clip_submenu;        /* Workspace list for clips */
     struct WMenu *clip_options;	       /* Options for Clip */
-    struct WMenu *clip_ws_menu;	       /* workspace menu for clip */
     struct WMenu *drawer_menu;         /* Menu for drawers */
     struct WDock *last_dock;
-    WAppIconChain *global_icons;       /* for omnipresent icons chain in clip */
-    int global_icon_count;	       /* How many global icons do we have */
     WDrawerChain *drawers;             /* Chain of drawers */
     /* Cache the following two informations, as they are used quite a lot */
     int drawer_count;                  /* Nb of drawers that */
@@ -259,7 +241,6 @@ typedef struct _WScreen {
     WMScreen *wmscreen;		       /* for widget library */
 
     struct RImage *icon_tile;
-    struct RImage *clip_tile;          /* tile with arrows to change workspace */
     struct RImage *drawer_tile;        /* tile for a drawer (tile + arrow) */
     Pixmap icon_tile_pixmap;		/* For app supplied icons */
 
@@ -282,11 +263,6 @@ typedef struct _WScreen {
     /* balloon help data */
     struct _WBalloon *balloon;
 
-    /* workspace name data */
-    Window workspace_name;
-    WMHandlerID *workspace_name_timer;
-    struct WorkspaceNameData *workspace_name_data;
-
     /* mini screenshot data */
     Window mini_screenshot;
     time_t mini_screenshot_timeout;
@@ -308,19 +284,14 @@ typedef struct _WScreen {
 
     struct NetData *netdata;
 
-    int helper_fd;
-    pid_t helper_pid;
-
     struct {
         unsigned int startup:1;	       /* during window manager startup */
         unsigned int regenerate_icon_textures:1;
         unsigned int dnd_data_convertion_status:1;
         unsigned int root_menu_changed_shortcuts:1;
-        unsigned int added_workspace_menu:1;
         unsigned int added_windows_menu:1;
         unsigned int startup2:1;       /* startup phase 2 */
         unsigned int next_click_is_not_double:1;
-        unsigned int backimage_helper_launched:1;
         /* some client has issued a WM_COLORMAP_NOTIFY */
         unsigned int colormap_stuff_blocked:1;
         unsigned int doing_alt_tab:1;

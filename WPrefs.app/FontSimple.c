@@ -101,7 +101,6 @@ static const struct {
 	{ "MenuTextFont", N_("Menu Text") },
 	{ "IconTitleFont", N_("Icon Title") },
 	{ "ClipTitleFont", N_("Clip Title") },
-	{ "LargeDisplayFont", N_("Desktop Caption") },
 	{ "SystemFont", N_("System Font") },
 	{ "BoldSystemFont", N_("Bold System Font")}
 };

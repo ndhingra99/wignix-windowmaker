@@ -76,16 +76,10 @@ WShortKey wKeyBindings[WKBD_LAST];
 /* notifications */
 const char WMNManaged[] = "WMNManaged";
 const char WMNUnmanaged[] = "WMNUnmanaged";
-const char WMNChangedWorkspace[] = "WMNChangedWorkspace";
 const char WMNChangedState[] = "WMNChangedState";
 const char WMNChangedFocus[] = "WMNChangedFocus";
 const char WMNChangedStacking[] = "WMNChangedStacking";
 const char WMNChangedName[] = "WMNChangedName";
-
-const char WMNWorkspaceCreated[] = "WMNWorkspaceCreated";
-const char WMNWorkspaceDestroyed[] = "WMNWorkspaceDestroyed";
-const char WMNWorkspaceChanged[] = "WMNWorkspaceChanged";
-const char WMNWorkspaceNameChanged[] = "WMNWorkspaceNameChanged";
 
 const char WMNResetStacking[] = "WMNResetStacking";
 
@@ -445,7 +439,7 @@ static void print_help(void)
 	puts(_(" --replace		replace running window manager"));
 #endif
 	puts(_(" --no-dock		do not open the application Dock"));
-	puts(_(" --no-clip		do not open the workspace Clip"));
+	puts(_(" --no-clip		do not open the Clip"));
 	puts(_(" --no-autolaunch	do not autolaunch applications"));
 	puts(_(" --no-drawer		disable drawers in the dock"));
 	puts(_(" --dont-restore		do not restore saved session"));
@@ -562,7 +556,6 @@ int main(int argc, char **argv)
 	w_global.program.signal_state = WSTATE_NORMAL;
 	w_global.timestamp.last_event = CurrentTime;
 	w_global.timestamp.focus_change = CurrentTime;
-	w_global.ignore_workspace_change = False;
 	w_global.shortcut.modifiers_mask = 0xff;
 
 	/* setup common stuff for the monitor and wmaker itself */

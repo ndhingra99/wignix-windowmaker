@@ -57,8 +57,6 @@ static const struct {
 	{ "OpenApplicationsMenu",  N_("Applications Menu") },
 	{ "OpenWindowListMenu",    N_("Window List Menu") },
 	{ "SelectWindows",         N_("Select Windows") },
-	{ "MoveToPrevWorkspace",   N_("Previous Workspace") },
-	{ "MoveToNextWorkspace",   N_("Next Workspace") },
 	{ "MoveToPrevWindow",      N_("Previous Window") },
 	{ "MoveToNextWindow",      N_("Next Window") }
 };
@@ -68,7 +66,6 @@ static const struct {
 	const char *label;
 } wheel_actions[] = {
 	{ "None",              N_("None") },
-	{ "SwitchWorkspaces",  N_("Switch Workspaces") },
 	{ "SwitchWindows",     N_("Switch Windows") }
 };
 
@@ -593,12 +590,12 @@ static void createPanel(Panel * p)
 
 	WMMapSubwidgets(panel->ddelaF);
 
-	/* ************** Workspace Action Buttons **************** */
+	/* ************** Desktop Action Buttons **************** */
 
 	panel->menuF = WMCreateFrame(panel->box);
 	WMResizeWidget(panel->menuF, 276, 217);
 	WMMoveWidget(panel->menuF, 236, 5);
-	WMSetFrameTitle(panel->menuF, _("Workspace Mouse Actions"));
+	WMSetFrameTitle(panel->menuF, _("Desktop Mouse Actions"));
 
 	panel->disaB = WMCreateSwitchButton(panel->menuF);
 	WMResizeWidget(panel->disaB, 254, 18);

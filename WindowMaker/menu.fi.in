@@ -116,7 +116,6 @@
 	"Käynnistä..." SHEXEC %a(Käynnistä,Kirjoita suoritettava komento:)
 	"XTerm" EXEC xterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn fixed
-	"Työtilat" WORKSPACE_MENU
 	"Sovellukset" MENU
 		"Grafiikka" MENU
 			"Gimp" SHEXEC gimp >/dev/null

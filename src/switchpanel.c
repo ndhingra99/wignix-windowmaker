@@ -79,9 +79,6 @@ static short int label_height;
 
 static int canReceiveFocus(WWindow *wwin)
 {
-	if (wwin->frame->workspace != wwin->screen_ptr->current_workspace)
-		return 0;
-
 	if (wPreferences.cycle_active_head_only &&
 	    wGetHeadForWindow(wwin) != wGetHeadForPointerLocation(wwin->screen_ptr))
 		return 0;

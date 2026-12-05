@@ -92,7 +92,6 @@ static struct keyOption {
 	{ "CenterKey",      N_("Center active window") },
 	{ "KeepOnTopKey",   N_("Toggle window on top status") },
 	{ "KeepAtBottomKey",N_("Toggle window at bottom status") },
-	{ "OmnipresentKey", N_("Toggle window omnipresent status") },
 	{ "RaiseKey",       N_("Raise active window") },
 	{ "LowerKey",       N_("Lower active window") },
 	{ "RaiseLowerKey",  N_("Raise/Lower window under mouse pointer") },
@@ -104,38 +103,6 @@ static struct keyOption {
 	{ "GroupNextKey",   N_("Focus next group window") },
 	{ "GroupPrevKey",   N_("Focus previous group window") },
 
-	/* Workspace Related */
-	{ "WorkspaceMapKey",  N_("Open workspace pager") },
-	{ "NextWorkspaceKey", N_("Switch to next workspace") },
-	{ "PrevWorkspaceKey", N_("Switch to previous workspace") },
-	{ "LastWorkspaceKey", N_("Switch to last used workspace") },
-	{ "NextWorkspaceLayerKey", N_("Switch to next ten workspaces") },
-	{ "PrevWorkspaceLayerKey", N_("Switch to previous ten workspaces") },
-	{ "Workspace1Key",  N_("Switch to workspace 1") },
-	{ "Workspace2Key",  N_("Switch to workspace 2") },
-	{ "Workspace3Key",  N_("Switch to workspace 3") },
-	{ "Workspace4Key",  N_("Switch to workspace 4") },
-	{ "Workspace5Key",  N_("Switch to workspace 5") },
-	{ "Workspace6Key",  N_("Switch to workspace 6") },
-	{ "Workspace7Key",  N_("Switch to workspace 7") },
-	{ "Workspace8Key",  N_("Switch to workspace 8") },
-	{ "Workspace9Key",  N_("Switch to workspace 9") },
-	{ "Workspace10Key", N_("Switch to workspace 10") },
-	{ "MoveToNextWorkspaceKey",      N_("Move window to next workspace") },
-	{ "MoveToPrevWorkspaceKey",      N_("Move window to previous workspace") },
-	{ "MoveToLastWorkspaceKey",      N_("Move window to last used workspace") },
-	{ "MoveToNextWorkspaceLayerKey", N_("Move window to next ten workspaces") },
-	{ "MoveToPrevWorkspaceLayerKey", N_("Move window to previous ten workspaces") },
-	{ "MoveToWorkspace1Key",  N_("Move window to workspace 1") },
-	{ "MoveToWorkspace2Key",  N_("Move window to workspace 2") },
-	{ "MoveToWorkspace3Key",  N_("Move window to workspace 3") },
-	{ "MoveToWorkspace4Key",  N_("Move window to workspace 4") },
-	{ "MoveToWorkspace5Key",  N_("Move window to workspace 5") },
-	{ "MoveToWorkspace6Key",  N_("Move window to workspace 6") },
-	{ "MoveToWorkspace7Key",  N_("Move window to workspace 7") },
-	{ "MoveToWorkspace8Key",  N_("Move window to workspace 8") },
-	{ "MoveToWorkspace9Key",  N_("Move window to workspace 9") },
-	{ "MoveToWorkspace10Key", N_("Move window to workspace 10") },
 
 	/* Window Selection */
 	{ "WindowShortcut1Key",  N_("Shortcut for window 1") },
@@ -680,7 +647,7 @@ Panel *InitKeyboardShortcuts(WMWidget *parent)
 	panel->sectionName = _("Keyboard Shortcut Preferences");
 
 	panel->description = _("Change the keyboard shortcuts for actions such\n"
-			       "as changing workspaces and opening menus.");
+			       "as moving windows and opening menus.");
 
 	panel->parent = parent;
 

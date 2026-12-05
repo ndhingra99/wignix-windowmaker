@@ -122,7 +122,6 @@
 		"Grabar Area de trabajo" EXEC SAVE_WORKSPACE
 	"Configurar Area de Trabajo ..." END
 
-        "Areas de Trabajo ..." WORKSPACE_MENU
 
 #if (UID==0)	// Só o ve root ou usuarios con UID=0
 	"Sistema" MENU

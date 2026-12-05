@@ -61,7 +61,6 @@
   ("세션저장", SAVE_SESSION),
   ("세션삭제", CLEAR_SESSION)
   ),
- ("작업공간", WORKSPACE_MENU),
  ("작업환경",
   ("설    정", SHEXEC, "#wprefs# || wmakerconf"),
   ("테    마", OPEN_MENU, "-noext /usr/share/WindowMaker/Themes ~/GNUstep/Library/WindowMaker/Themes WITH setstyle"),

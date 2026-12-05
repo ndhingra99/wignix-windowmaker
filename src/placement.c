@@ -46,10 +46,10 @@
 #define Y_ORIGIN WMAX(usableArea.y1,\
     wPreferences.window_place_origin.y)
 
-/* Returns True if it is an icon and is in this workspace */
+/* Returns True if it is an icon */
 static Bool
 iconPosition(WCoreWindow *wcore, int sx1, int sy1, int sx2, int sy2,
-	     int workspace, int *retX, int *retY)
+	     int *retX, int *retY)
 {
 	void *parent;
 	int ok = 0;
@@ -63,19 +63,14 @@ iconPosition(WCoreWindow *wcore, int sx1, int sy1, int sx2, int sy2,
 
 		ok = 1;
 	} else if (wcore->descriptor.parent_type == WCLASS_MINIWINDOW &&
-		   (((WIcon *) parent)->owner->frame->workspace == workspace
-		    || IS_OMNIPRESENT(((WIcon *) parent)->owner)
-		    || wPreferences.sticky_icons)
-		   && ((WIcon *) parent)->mapped) {
+		   ((WIcon *) parent)->mapped) {
 
 		*retX = ((WIcon *) parent)->owner->icon_x;
 		*retY = ((WIcon *) parent)->owner->icon_y;
 
 		ok = 1;
 	} else if (wcore->descriptor.parent_type == WCLASS_WINDOW
-		   && ((WWindow *) parent)->flags.icon_moved
-		   && (((WWindow *) parent)->frame->workspace == workspace || IS_OMNIPRESENT((WWindow *) parent)
-		       || wPreferences.sticky_icons)) {
+		   && ((WWindow *) parent)->flags.icon_moved) {
 		*retX = ((WWindow *) parent)->icon_x;
 		*retY = ((WWindow *) parent)->icon_y;
 
@@ -182,7 +177,7 @@ void PlaceIcon(WScreen *scr, int *x_ret, int *y_ret, int head)
 		while (obj) {
 			int x, y;
 
-			if (iconPosition(obj, sx1, sy1, sx2, sy2, scr->current_workspace, &x, &y)) {
+			if (iconPosition(obj, sx1, sy1, sx2, sy2, &x, &y)) {
 				int xdi, ydi;	/* rounded down */
 				int xui, yui;	/* rounded up */
 
@@ -279,7 +274,6 @@ static int calcSumOfCoveredAreas(WWindow *wwin, int x, int y, int w, int h)
 		ty = test_window->frame_y;
 
 		if (test_window->flags.mapped || (test_window->flags.shaded &&
-		     test_window->frame->workspace == wwin->screen_ptr->current_workspace &&
 		     !(test_window->flags.miniaturized || test_window->flags.hidden))) {
 			sum_isect += calcIntersectionArea(tx, ty, tw, th, x, y, w, h);
 		}
@@ -323,7 +317,6 @@ window_overlaps(WWindow *win, int x, int y, int w, int h, Bool ignore_sunken)
 	    (ty < (y + h)) && ((ty + th) > y) &&
 	    (win->flags.mapped ||
 	     (win->flags.shaded &&
-	      win->frame->workspace == win->screen_ptr->current_workspace &&
 	      !(win->flags.miniaturized || win->flags.hidden)))) {
 		return True;
 	}

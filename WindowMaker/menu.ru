@@ -64,7 +64,6 @@
 	"XTerm" EXEC xterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn fixed
 	"XJed"	EXEC xjed
-	"Рабочие места" WORKSPACE_MENU
 	"Приложения" MENU
 		"Графические" MENU
 			"Gimp" SHEXEC gimp >/dev/null

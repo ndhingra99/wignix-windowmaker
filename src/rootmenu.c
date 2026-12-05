@@ -48,7 +48,6 @@
 #include "dialog.h"
 #include "keybind.h"
 #include "stacking.h"
-#include "workspace.h"
 #include "defaults.h"
 #include "framewin.h"
 #include "session.h"
@@ -87,7 +86,6 @@ static Shortcut *shortcutList = NULL;
  * 	"Submenu" MENU
  * 		"Title" EXEC command_to_exec -params
  * 	"Submenu" END
- * 	"Workspaces" WORKSPACE_MENU
  * 	"Title" built_in_command
  * 	"Quit" EXIT
  * 	"Quick Quit" EXIT QUICK
@@ -104,10 +102,9 @@ static Shortcut *shortcutList = NULL;
  * EXIT [QUICK] - exit the window manager [without confirmation]
  * EXEC <program> - execute an external program
  * SHEXEC <command> - execute a shell command
- * WORKSPACE_MENU - places the workspace submenu
  * ARRANGE_ICONS
  * RESTART [<window manager>] - restarts the window manager
- * SHOW_ALL - unhide all windows on workspace
+ * SHOW_ALL - unhide all windows
  * HIDE_OTHERS - hides all windows excep the focused one
  * OPEN_MENU file - read menu data from file which must be a valid menu file.
  * OPEN_MENU /some/dir [/some/other/dir ...] [WITH command -options]
@@ -753,36 +750,6 @@ static void constructPLMenuFromPipe(WMenu * menu, WMenuEntry * entry)
 		wfree(cmd);
 
 }
-static void cleanupWorkspaceMenu(WMenu *menu)
-{
-	if (menu->frame->screen_ptr->workspace_menu == menu)
-		menu->frame->screen_ptr->workspace_menu = NULL;
-}
-
-static WMenuEntry *addWorkspaceMenu(WScreen *scr, WMenu *menu, const char *title)
-{
-	WMenu *wsmenu;
-	WMenuEntry *entry;
-
-	if (scr->flags.added_workspace_menu) {
-		wwarning(_
-			 ("There are more than one WORKSPACE_MENU commands in the applications menu. Only one is allowed."));
-		return NULL;
-	} else {
-		scr->flags.added_workspace_menu = 1;
-
-		wsmenu = wWorkspaceMenuMake(scr, True);
-		wsmenu->on_destroy = cleanupWorkspaceMenu;
-
-		scr->workspace_menu = wsmenu;
-		entry = wMenuAddCallback(menu, title, NULL, NULL);
-		wMenuEntrySetCascade(menu, entry, wsmenu);
-
-		wWorkspaceMenuUpdate(scr, wsmenu);
-	}
-	return entry;
-}
-
 static void cleanupWindowsMenu(WMenu * menu)
 {
 	if (menu->frame->screen_ptr->switch_menu == menu)
@@ -895,10 +862,6 @@ static WMenuEntry *addMenuEntry(WMenu *menu, const char *title, const char *shor
 		shortcutOk = True;
 	} else if (strcmp(command, "REFRESH") == 0) {
 		entry = wMenuAddCallback(menu, title, refreshCommand, NULL);
-
-		shortcutOk = True;
-	} else if (strcmp(command, "WORKSPACE_MENU") == 0) {
-		entry = addWorkspaceMenu(scr, menu, title);
 
 		shortcutOk = True;
 	} else if (strcmp(command, "WINDOWS_MENU") == 0) {
@@ -1592,7 +1555,6 @@ void OpenRootMenu(WScreen * scr, int x, int y, int keyboard)
 	 */
 
 	scr->flags.root_menu_changed_shortcuts = 0;
-	scr->flags.added_workspace_menu = 0;
 	scr->flags.added_windows_menu = 0;
 
 	if (scr->root_menu && scr->root_menu->flags.mapped) {

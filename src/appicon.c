@@ -41,7 +41,6 @@
 #include "dock.h"
 #include "main.h"
 #include "defaults.h"
-#include "workspace.h"
 #include "superfluous.h"
 #include "menu.h"
 #include "framewin.h"
@@ -126,8 +125,6 @@ WAppIcon *wAppIconCreateForDock(WScreen *scr, const char *command, const char *w
 	if (wm_instance)
 		aicon->wm_instance = wstrdup(wm_instance);
 
-	if (wPreferences.flags.clip_merged_in_dock && wm_class != NULL && strcmp(wm_class, "WMDock") == 0)
-		tile = TILE_CLIP;
 	aicon->icon = icon_create_for_dock(scr, command, wm_instance, wm_class, tile);
 
 #ifdef USE_DOCK_XDND
@@ -184,7 +181,7 @@ void unpaint_app_icon(WApplication *wapp)
 		return;
 
 	scr = wapp->main_window_desc->screen_ptr;
-	clip = scr->workspaces[scr->current_workspace]->clip;
+	clip = scr->clip;
 
 	if (!clip || !aicon->attracted || !clip->collapsed)
 		XUnmapWindow(dpy, aicon->icon->core->window);
@@ -219,7 +216,7 @@ void paint_app_icon(WApplication *wapp)
 
 	attracting_dock = scr->attracting_drawer != NULL ?
 		scr->attracting_drawer :
-		scr->workspaces[scr->current_workspace]->clip;
+		scr->clip;
 	if (attracting_dock && attracting_dock->attract_icons &&
 		wDockFindFreeSlot(attracting_dock, &x, &y)) {
 		wapp->app_icon->attracted = 1;
@@ -352,23 +349,6 @@ void wAppIconDestroy(WAppIcon * aicon)
 	wrelease(aicon);
 }
 
-static void drawCorner(WIcon * icon)
-{
-	WScreen *scr = icon->core->screen_ptr;
-	XPoint points[3];
-
-	points[0].x = 1;
-	points[0].y = 1;
-	points[1].x = 12;
-	points[1].y = 1;
-	points[2].x = 1;
-	points[2].y = 12;
-	XFillPolygon(dpy, icon->core->window, scr->icon_title_texture->normal_gc,
-		     points, 3, Convex, CoordModeOrigin);
-	XDrawLine(dpy, icon->core->window, scr->icon_title_texture->light_gc, 0, 0, 0, 12);
-	XDrawLine(dpy, icon->core->window, scr->icon_title_texture->light_gc, 0, 0, 12, 0);
-}
-
 void wAppIconMove(WAppIcon * aicon, int x, int y)
 {
 	XMoveWindow(dpy, aicon->icon->core->window, x, y);
@@ -382,29 +362,8 @@ void wAppIconResize(WAppIcon *aicon, int size)
 	wIconResize(aicon->icon, size);
 }
 
-#ifdef WS_INDICATOR
-static void updateDockNumbers(WScreen *scr)
-{
-	int length;
-	char ws_numbers[20];
-	WAppIcon *dicon = scr->dock->icon_array[0];
-
-	snprintf(ws_numbers, sizeof(ws_numbers), "%i [ %i ]", scr->current_workspace + 1, ((scr->current_workspace / 10) + 1));
-	length = strlen(ws_numbers);
-
-	XClearArea(dpy, dicon->icon->core->window, 2, 2, 50, WMFontHeight(scr->icon_title_font) + 1, False);
-
-	WMDrawString(scr->wmscreen, dicon->icon->core->window, scr->black,
-		     scr->icon_title_font, 4, 3, ws_numbers, length);
-
-	WMDrawString(scr->wmscreen, dicon->icon->core->window, scr->white,
-		     scr->icon_title_font, 3, 2, ws_numbers, length);
-}
-#endif				/* WS_INDICATOR */
-
 /* WigNix: one 3px dot per window of the icon's application that is
- * miniaturized into it on the current workspace, in a centered row along
- * the bottom edge. */
+ * miniaturized into it, in a centered row along the bottom edge. */
 static void drawMiniaturizedDots(WAppIcon *aicon)
 {
 	WScreen *scr = aicon->icon->core->screen_ptr;
@@ -417,8 +376,7 @@ static void drawMiniaturizedDots(WAppIcon *aicon)
 	if (aicon->docked || aicon->icon->icon_win != None)
 		return;
 	for (w = scr->focused_window; w; w = w->prev)
-		if (w->main_window == aicon->main_window && w->frame && w->flags.miniaturized
-		    && (w->frame->workspace == scr->current_workspace || IS_OMNIPRESENT(w)))
+		if (w->main_window == aicon->main_window && w->frame && w->flags.miniaturized)
 			count++;
 	if (count == 0)
 		return;
@@ -451,10 +409,6 @@ void wAppIconPaint(WAppIcon *aicon)
 
 	wIconPaint(aicon->icon);
 
-# ifdef WS_INDICATOR
-	if (aicon->docked && scr->dock && scr->dock == aicon->dock && aicon->yindex == 0)
-		updateDockNumbers(scr);
-# endif
 	if (aicon->docked && !aicon->running && aicon->command != NULL) {
 		XSetClipMask(dpy, scr->copy_gc, scr->dock_dots->mask);
 		XSetClipOrigin(dpy, scr->copy_gc, 0, 0);
@@ -469,9 +423,6 @@ void wAppIconPaint(WAppIcon *aicon)
 			  aicon->icon->core->window, scr->copy_gc, 0, 0, 7, scr->dock_dots->height, 0, 0);
 	}
 #endif				/* HIDDENDOT */
-
-	if (aicon->omnipresent)
-		drawCorner(aicon->icon);
 
 	drawMiniaturizedDots(aicon);
 
@@ -542,22 +493,14 @@ static void hideCallback(WMenu * menu, WMenuEntry * entry)
 {
 	WApplication *wapp = (WApplication *) entry->clientdata;
 
-	if (wapp->flags.hidden) {
-		wWorkspaceChange(menu->menu->screen_ptr, wapp->last_workspace);
-		wUnhideApplication(wapp, False, False);
-	} else {
-		wHideApplication(wapp);
-	}
-}
-
-static void unhideHereCallback(WMenu * menu, WMenuEntry * entry)
-{
-	WApplication *wapp = (WApplication *) entry->clientdata;
-
 	/* Parameter not used, but tell the compiler that it is ok */
 	(void) menu;
 
-	wUnhideApplication(wapp, False, True);
+	if (wapp->flags.hidden) {
+		wUnhideApplication(wapp, False);
+	} else {
+		wHideApplication(wapp);
+	}
 }
 
 static void setIconCallback(WMenu *menu, WMenuEntry *entry)
@@ -650,7 +593,6 @@ static WMenu *createApplicationMenu(WScreen *scr)
 	WMenu *menu;
 
 	menu = wMenuCreate(scr, NULL, False);
-	wMenuAddCallback(menu, _("Unhide Here"), unhideHereCallback, NULL);
 	wMenuAddCallback(menu, _("Hide"), hideCallback, NULL);
 	wMenuAddCallback(menu, _("Launch"), relaunchCallback, NULL);
 	wMenuAddCallback(menu, _("Set Icon..."), setIconCallback, NULL);
@@ -667,15 +609,15 @@ static void openApplicationMenu(WApplication * wapp, int x, int y)
 
 	if (!scr->icon_menu) {
 		scr->icon_menu = createApplicationMenu(scr);
-		wfree(scr->icon_menu->entries[1]->text);
+		wfree(scr->icon_menu->entries[0]->text);
 	}
 
 	menu = scr->icon_menu;
 
 	if (wapp->flags.hidden)
-		menu->entries[1]->text = _("Unhide");
+		menu->entries[0]->text = _("Unhide");
 	else
-		menu->entries[1]->text = _("Hide");
+		menu->entries[0]->text = _("Hide");
 
 	menu->flags.realized = 0;
 	wMenuRealize(menu);
@@ -709,7 +651,6 @@ static void iconDblClick(WObjDescriptor *desc, XEvent *event)
 	WAppIcon *aicon = desc->parent;
 	WApplication *wapp;
 	WScreen *scr = aicon->icon->core->screen_ptr;
-	int unhideHere;
 
 	assert(aicon->icon->owner != NULL);
 
@@ -721,7 +662,7 @@ static void iconDblClick(WObjDescriptor *desc, XEvent *event)
 	}
 
 	/* WigNix: a plain click on an application's icon in the row acts on
-	 * the application's windows in this workspace. Miniaturized windows
+	 * the application's windows. Miniaturized windows
 	 * come back one per click, the one miniaturized longest ago first. With
 	 * none miniaturized, a click focuses the window used last; while one of
 	 * the application's windows has the focus, a click focuses the one used
@@ -732,31 +673,25 @@ static void iconDblClick(WObjDescriptor *desc, XEvent *event)
 		WWindow *w, *pick = NULL, *focused = scr->focused_window;
 		Bool cycle;
 
-#define IN_THIS_WORKSPACE(w) ((w)->main_window == aicon->main_window && (w)->frame \
-	&& ((w)->frame->workspace == scr->current_workspace || IS_OMNIPRESENT(w)))
+#define APP_WINDOW(w) ((w)->main_window == aicon->main_window && (w)->frame)
 		for (w = scr->focused_window; w; w = w->prev)
-			if (IN_THIS_WORKSPACE(w) && w->flags.miniaturized
+			if (APP_WINDOW(w) && w->flags.miniaturized
 			    && (!pick || w->iconify_order < pick->iconify_order))
 				pick = w;
 		/* the focus list runs from the window used last backwards; focusing
 		 * a window moves it to the front */
-		cycle = focused && focused->flags.focused && IN_THIS_WORKSPACE(focused);
+		cycle = focused && focused->flags.focused && APP_WINDOW(focused);
 		if (!pick)
 			for (w = scr->focused_window; w && (cycle || !pick); w = w->prev)
-				if (IN_THIS_WORKSPACE(w) && !WFLAGP(w, no_focusable))
+				if (APP_WINDOW(w) && !WFLAGP(w, no_focusable))
 					pick = w;
-#undef IN_THIS_WORKSPACE
+#undef APP_WINDOW
 		if (pick)
 			wMakeWindowVisible(pick);
 		return;
 	}
 
-	unhideHere = (event->xbutton.state & ShiftMask);
-	/* go to the last workspace that the user worked on the app */
-	if (!unhideHere && wapp->last_workspace != scr->current_workspace)
-		wWorkspaceChange(scr, wapp->last_workspace);
-
-	wUnhideApplication(wapp, event->xbutton.button == Button2, unhideHere);
+	wUnhideApplication(wapp, event->xbutton.button == Button2);
 
 	if (event->xbutton.state & MOD_MASK)
 		wHideOtherApplications(aicon->icon->owner);
@@ -830,8 +765,6 @@ Bool wHandleAppIconMove(WAppIcon *aicon, XEvent *event)
 	Bool grabbed = False;
 	Bool collapsed = False; /* Stores the collapsed state of lastDock, before the moving appicon entered it */
 	int superfluous = wPreferences.superfluous; /* we cache it to avoid problems */
-	int omnipresent = aicon->omnipresent; /* this must be cached */
-	Bool showed_all_clips = False;
 
 	int clickButton = event->xbutton.button;
 	Pixmap ghost = None;
@@ -898,9 +831,8 @@ Bool wHandleAppIconMove(WAppIcon *aicon, XEvent *event)
 	if (!wPreferences.flags.nodock && scr->dock != originalDock)
 		allDocks[ i++ ] = scr->dock;
 
-	if (!wPreferences.flags.noclip &&
-	    originalDock != scr->workspaces[scr->current_workspace]->clip)
-		allDocks[ i++ ] = scr->workspaces[scr->current_workspace]->clip;
+	if (!wPreferences.flags.noclip && originalDock != scr->clip)
+		allDocks[ i++ ] = scr->clip;
 
 	for ( ; i < scr->drawer_count + 2; i++) /* In case the clip, the dock, or both, are disabled */
 		allDocks[ i ] = NULL;
@@ -947,19 +879,6 @@ Bool wHandleAppIconMove(WAppIcon *aicon, XEvent *event)
 				} else {
 					break;
 				}
-			}
-
-			if (omnipresent && !showed_all_clips) {
-				int i;
-				for (i = 0; i < scr->workspace_count; i++) {
-					if (i == scr->current_workspace)
-						continue;
-
-					wDockShowIcons(scr->workspaces[i]->clip);
-					/* Note: if dock is collapsed (for instance, because it
-					   auto-collapses), its icons still won't show up */
-				}
-				showed_all_clips = True; /* To prevent flickering */
 			}
 
 			x = ev.xmotion.x_root - ofs_x;
@@ -1155,15 +1074,6 @@ Bool wHandleAppIconMove(WAppIcon *aicon, XEvent *event)
 					XFreePixmap(dpy, ghost);
 				XSetWindowBackground(dpy, scr->dock_shadow, scr->white_pixel);
 			}
-			if (showed_all_clips) {
-				int i;
-				for (i = 0; i < scr->workspace_count; i++) {
-					if (i == scr->current_workspace)
-						continue;
-
-					wDockHideIcons(scr->workspaces[i]->clip);
-				}
-			}
 			if (wPreferences.auto_arrange_icons && !(originalDock != NULL && docked))
 				/* Need to rearrange unless moving from dock to dock */
 				wArrangeIcons(scr, True);
@@ -1236,19 +1146,9 @@ static void create_appicon_from_dock(WWindow *wwin, WApplication *wapp, Window m
 	if (!wapp->app_icon && scr->dock)
 		wapp->app_icon = findDockIconFor(scr->dock, main_window);
 
-	/* check clips */
-	if (!wapp->app_icon) {
-		int i;
-		for (i = 0; i < scr->workspace_count; i++) {
-			WDock *dock = scr->workspaces[i]->clip;
-
-			if (dock)
-				wapp->app_icon = findDockIconFor(dock, main_window);
-
-			if (wapp->app_icon)
-				break;
-		}
-	}
+	/* check the clip */
+	if (!wapp->app_icon && scr->clip)
+		wapp->app_icon = findDockIconFor(scr->clip, main_window);
 
 	/* Finally check drawers */
 	if (!wapp->app_icon) {

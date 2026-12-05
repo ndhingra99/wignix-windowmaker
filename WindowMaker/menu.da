@@ -111,7 +111,6 @@
 	"Kør..." SHEXEC "%a(Kør,Indtast kommando der skal udføres:)"
         "XTerm" EXEC xterm -sb
         "Rxvt" EXEC rxvt -bg black -fg white
-        "Arbejdsborde" WORKSPACE_MENU
         "Applikationer" MENU
                 "Grafik" MENU
                         "Gimp" SHEXEC gimp >/dev/null

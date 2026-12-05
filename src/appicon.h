@@ -50,8 +50,6 @@ typedef struct WAppIcon {
 	struct WDock *dock;		 /* In which dock is docked. */
 	struct _AppSettingsPanel *panel; /* Settings Panel */
 	unsigned int docked:1;
-	unsigned int omnipresent:1;	 /* If omnipresent when
-					  * docked in clip */
 	unsigned int attracted:1;	 /* If it was attracted by the clip */
 	unsigned int launching:1;
 	unsigned int running:1;		 /* application is already running */

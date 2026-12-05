@@ -35,7 +35,6 @@
 #include "icon.h"
 #include "dock.h"
 #include "actions.h"
-#include "workspace.h"
 #include "placement.h"
 
 #include "geomview.h"
@@ -530,40 +529,6 @@ static void drawFrames(WWindow * wwin, WMArray * array, int dx, int dy)
 	}
 }
 
-static void flushMotion(void)
-{
-	XEvent ev;
-
-	XSync(dpy, False);
-	while (XCheckMaskEvent(dpy, ButtonMotionMask, &ev)) ;
-}
-
-static void crossWorkspace(WScreen * scr, WWindow * wwin, int opaque_move, int new_workspace, int rewind)
-{
-	/* do not let window be unmapped */
-	if (opaque_move) {
-		wwin->flags.changing_workspace = 1;
-		wWindowChangeWorkspace(wwin, new_workspace);
-	}
-	/* go to new workspace */
-	wWorkspaceChange(scr, new_workspace);
-
-	wwin->flags.changing_workspace = 0;
-
-	if (rewind)
-		XWarpPointer(dpy, None, None, 0, 0, 0, 0, scr->scr_width - 20, 0);
-	else
-		XWarpPointer(dpy, None, None, 0, 0, 0, 0, -(scr->scr_width - 20), 0);
-
-	flushMotion();
-
-	if (!opaque_move) {
-		XGrabPointer(dpy, scr->root_win, True, PointerMotionMask
-			     | ButtonReleaseMask | ButtonPressMask, GrabModeAsync,
-			     GrabModeAsync, None, wPreferences.cursor[WCUR_MOVE], CurrentTime);
-	}
-}
-
 typedef struct {
 	/* arrays of WWindows sorted by the respective border position */
 	WWindow **topList;	/* top border */
@@ -578,8 +543,6 @@ typedef struct {
 	int leftIndex;
 	int rightIndex;
 	int bottomIndex;
-
-	int rubCount;		/* for workspace switching */
 
 	int winWidth, winHeight;	/* width/height of the window */
 	int realX, realY;	/* actual position of the window */
@@ -752,8 +715,7 @@ static void updateMoveData(WWindow * wwin, MoveData * data)
 	data->count = 0;
 	tmp = scr->focused_window;
 	while (tmp) {
-		if (tmp != wwin && scr->current_workspace == tmp->frame->workspace
-		    && !tmp->flags.miniaturized
+		if (tmp != wwin && !tmp->flags.miniaturized
 		    && !tmp->flags.hidden && !tmp->flags.obscured && !WFLAGP(tmp, sunken)) {
 			data->topList[data->count] = tmp;
 			data->leftList[data->count] = tmp;
@@ -841,64 +803,6 @@ static void initMoveData(WWindow * wwin, MoveData * data)
 	data->winHeight = wwin->frame->core->height + (HAS_BORDER_WITH_SELECT(wwin) ? 2 * wwin->screen_ptr->frame_border_width : 0);
 
 	data->snap = SNAP_NONE;
-}
-
-static Bool checkWorkspaceChange(WWindow * wwin, MoveData * data, Bool opaqueMove)
-{
-	WScreen *scr = wwin->screen_ptr;
-	Bool changed = False;
-
-	if (data->mouseX <= 1) {
-		if (scr->current_workspace > 0) {
-			crossWorkspace(scr, wwin, opaqueMove, scr->current_workspace - 1, True);
-			changed = True;
-			data->rubCount = 0;
-		} else if (scr->current_workspace == 0 && wPreferences.ws_cycle) {
-			crossWorkspace(scr, wwin, opaqueMove, scr->workspace_count - 1, True);
-			changed = True;
-			data->rubCount = 0;
-		}
-	} else if (data->mouseX >= scr->scr_width - 2) {
-		if (scr->current_workspace == scr->workspace_count - 1) {
-			if (wPreferences.ws_cycle || scr->workspace_count == MAX_WORKSPACES) {
-				crossWorkspace(scr, wwin, opaqueMove, 0, False);
-				changed = True;
-				data->rubCount = 0;
-			}
-			/* if user insists on trying to go to next workspace even when
-			 * it's already the last, create a new one */
-			else if (data->omouseX == data->mouseX && wPreferences.ws_advance) {
-
-				/* detect user "rubbing" the window against the edge */
-				if (data->rubCount > 0 && data->omouseY - data->mouseY > MOVE_THRESHOLD) {
-
-					data->rubCount = -(data->rubCount + 1);
-
-				} else if (data->rubCount <= 0 && data->mouseY - data->omouseY > MOVE_THRESHOLD) {
-
-					data->rubCount = -data->rubCount + 1;
-				}
-			}
-			/* create a new workspace */
-			if (abs(data->rubCount) > 2) {
-				/* go to next workspace */
-				wWorkspaceNew(scr);
-
-				crossWorkspace(scr, wwin, opaqueMove, scr->current_workspace + 1, False);
-				changed = True;
-				data->rubCount = 0;
-			}
-		} else if (scr->current_workspace < scr->workspace_count) {
-			/* go to next workspace */
-			crossWorkspace(scr, wwin, opaqueMove, scr->current_workspace + 1, False);
-			changed = True;
-			data->rubCount = 0;
-		}
-	} else {
-		data->rubCount = 0;
-	}
-
-	return changed;
 }
 
 static void
@@ -1547,28 +1451,10 @@ int wKeyboardMoveResizeWindow(WWindow * wwin)
 				wWindowConstrainSize(wwin, (unsigned int *)&ww, (unsigned int *)&wh);
 				wh += vert_border;
 
-				if (wPreferences.ws_cycle) {
-					if (src_x + off_x + ww < 20) {
-						if (!scr->current_workspace)
-							wWorkspaceChange(scr, scr->workspace_count - 1);
-						else
-							wWorkspaceChange(scr, scr->current_workspace - 1);
-
-						off_x += scr_width;
-					} else if (src_x + off_x + 20 > scr_width) {
-						if (scr->current_workspace == scr->workspace_count - 1)
-							wWorkspaceChange(scr, 0);
-						else
-							wWorkspaceChange(scr, scr->current_workspace + 1);
-
-						off_x -= scr_width;
-					}
-				} else {
-					if (src_x + off_x + ww < 20)
-						off_x = 20 - ww - src_x;
-					else if (src_x + off_x + 20 > scr_width)
-						off_x = scr_width - 20 - src_x;
-				}
+				if (src_x + off_x + ww < 20)
+					off_x = 20 - ww - src_x;
+				else if (src_x + off_x + 20 > scr_width)
+					off_x = scr_width - 20 - src_x;
 
 				if (src_y + off_y + wh < 20) {
 					off_y = 20 - wh - src_y;
@@ -1678,7 +1564,6 @@ int wKeyboardMoveResizeWindow(WWindow * wwin)
 					wWindowConfigure(wwin, src_x + off_x, src_y + off_y, ww, wh - vert_border);
 					wWindowSynthConfigureNotify(wwin);
 				}
-				wWindowChangeWorkspace(wwin, scr->current_workspace);
 				wSetFocusTo(scr, wwin);
 			}
 
@@ -1722,7 +1607,6 @@ int wMouseMoveWindow(WWindow * wwin, XEvent * ev)
 	KeyCode shiftl, shiftr;
 	Bool done = False;
 	int started = 0;
-	int warped = 0;
 	/* This needs not to change while moving, else bad things can happen */
 	int opaqueMove = wPreferences.opaque_move;
 	MoveData moveData;
@@ -1752,25 +1636,15 @@ int wMouseMoveWindow(WWindow * wwin, XEvent * ev)
 	shiftl = XKeysymToKeycode(dpy, XK_Shift_L);
 	shiftr = XKeysymToKeycode(dpy, XK_Shift_R);
 	while (!done) {
-		if (warped) {
-			int junk;
-			Window junkw;
+		WMMaskEvent(dpy, KeyPressMask | ButtonMotionMask
+			    | PointerMotionHintMask
+			    | ButtonReleaseMask | ButtonPressMask | ExposureMask, &event);
 
-			/* XWarpPointer() doesn't seem to generate Motion events, so
-			 * we've got to simulate them */
-			XQueryPointer(dpy, root, &junkw, &junkw, &event.xmotion.x_root,
-				      &event.xmotion.y_root, &junk, &junk, (unsigned *)&junk);
-		} else {
-			WMMaskEvent(dpy, KeyPressMask | ButtonMotionMask
-				    | PointerMotionHintMask
-				    | ButtonReleaseMask | ButtonPressMask | ExposureMask, &event);
-
-			if (event.type == MotionNotify) {
-				/* compress MotionNotify events */
-				while (XCheckMaskEvent(dpy, ButtonMotionMask, &event)) ;
-				if (!checkMouseSamplingRate(&event))
-					continue;
-			}
+		if (event.type == MotionNotify) {
+			/* compress MotionNotify events */
+			while (XCheckMaskEvent(dpy, ButtonMotionMask, &event)) ;
+			if (!checkMouseSamplingRate(&event))
+				continue;
 		}
 		switch (event.type) {
 		case KeyPress:
@@ -1809,11 +1683,6 @@ int wMouseMoveWindow(WWindow * wwin, XEvent * ev)
 
 				snap_direction = get_snap_direction(scr, moveData.mouseX, moveData.mouseY);
 
-				if (!wPreferences.no_autowrap &&
-				    snap_direction != SNAP_TOP &&
-				    snap_direction != SNAP_BOTTOM)
-					snap_direction = SNAP_NONE;
-
 				if (moveData.snap != snap_direction) {
 					/* erase old frame */
 					if (moveData.snap)
@@ -1839,38 +1708,6 @@ int wMouseMoveWindow(WWindow * wwin, XEvent * ev)
 				if (moveData.snap)
 					draw_snap_frame(wwin, moveData.snap);
 
-				if (!warped && !wPreferences.no_autowrap) {
-					int oldWorkspace = scr->current_workspace;
-
-					if (wPreferences.move_display == WDIS_NEW && !scr->selected_windows) {
-						showPosition(wwin, moveData.realX, moveData.realY);
-						XUngrabServer(dpy);
-					}
-					if (!opaqueMove) {
-						drawFrames(wwin, scr->selected_windows,
-							   moveData.realX - wwin->frame_x,
-							   moveData.realY - wwin->frame_y);
-					}
-					if (checkWorkspaceChange(wwin, &moveData, opaqueMove)) {
-						if (scr->current_workspace != oldWorkspace
-						    && wPreferences.edge_resistance > 0
-						    && scr->selected_windows == NULL)
-							updateMoveData(wwin, &moveData);
-						warped = 1;
-					}
-					if (!opaqueMove) {
-						drawFrames(wwin, scr->selected_windows,
-							   moveData.realX - wwin->frame_x,
-							   moveData.realY - wwin->frame_y);
-					}
-					if (wPreferences.move_display == WDIS_NEW && !scr->selected_windows) {
-						XSync(dpy, False);
-						showPosition(wwin, moveData.realX, moveData.realY);
-						XGrabServer(dpy);
-					}
-				} else {
-					warped = 0;
-				}
 			} else if (abs(ev->xmotion.x_root - event.xmotion.x_root) >= MOVE_THRESHOLD
 				   || abs(ev->xmotion.y_root - event.xmotion.y_root) >= MOVE_THRESHOLD) {
 
@@ -1959,10 +1796,8 @@ int wMouseMoveWindow(WWindow * wwin, XEvent * ev)
 #endif
 				XUngrabKeyboard(dpy, CurrentTime);
 				XUngrabServer(dpy);
-				if (!opaqueMove) {
-					wWindowChangeWorkspace(wwin, scr->current_workspace);
+				if (!opaqueMove)
 					wSetFocusTo(scr, wwin);
-				}
 				if (wPreferences.move_display == WDIS_NEW)
 					showPosition(wwin, moveData.realX, moveData.realY);
 
@@ -2385,8 +2220,7 @@ static void selectWindowsInside(WScreen * scr, int x1, int y1, int x2, int y2)
 	tmpw = scr->focused_window;
 	while (tmpw != NULL) {
 		if (!(tmpw->flags.miniaturized || tmpw->flags.hidden)) {
-			if ((tmpw->frame->workspace == scr->current_workspace || IS_OMNIPRESENT(tmpw))
-			    && (tmpw->frame_x >= x1) && (tmpw->frame_y >= y1)
+			if ((tmpw->frame_x >= x1) && (tmpw->frame_y >= y1)
 			    && (tmpw->frame->core->width + tmpw->frame_x <= x2)
 			    && (tmpw->frame->core->height + tmpw->frame_y <= y2)) {
 				wSelectWindow(tmpw, True);

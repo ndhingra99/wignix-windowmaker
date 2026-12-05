@@ -77,7 +77,6 @@ typedef struct _Panel {
 
 	WMFrame *optF;
 	WMButton *arrB;
-	WMButton *omnB;
 	WMButton *sclB;
 	WMButton *marginB;
 
@@ -172,7 +171,6 @@ static void showData(_Panel * panel)
 	Bool b;
 
 	WMSetButtonSelected(panel->arrB, GetBoolForKey("AutoArrangeIcons"));
-	WMSetButtonSelected(panel->omnB, GetBoolForKey("StickyIcons"));
 	WMSetButtonSelected(panel->sclB, GetBoolForKey("SingleClickLaunch"));
 	WMSetButtonSelected(panel->marginB, GetBoolForKey("EnforceIconMargin"));
 
@@ -399,14 +397,6 @@ static void createPanel(Panel * p)
 
 	WMSetBalloonTextForView(_("Keep icons and miniwindows arranged all the time."), WMWidgetView(panel->arrB));
 
-	panel->omnB = WMCreateSwitchButton(panel->optF);
-	WMResizeWidget(panel->omnB, 198, 26);
-	WMMoveWidget(panel->omnB, 12, starty);
-	starty += 26;
-	WMSetButtonText(panel->omnB, _("Omnipresent miniwindows"));
-
-	WMSetBalloonTextForView(_("Make miniwindows be present in all workspaces."), WMWidgetView(panel->omnB));
-
 	panel->sclB = WMCreateSwitchButton(panel->optF);
 	WMResizeWidget(panel->sclB, 198, 26);
 	WMMoveWidget(panel->sclB, 12, starty);
@@ -436,7 +426,6 @@ static void storeData(_Panel * panel)
 	int i;
 
 	SetBoolForKey(WMGetButtonSelected(panel->arrB), "AutoArrangeIcons");
-	SetBoolForKey(WMGetButtonSelected(panel->omnB), "StickyIcons");
 	SetBoolForKey(WMGetButtonSelected(panel->sclB), "SingleClickLaunch");
 	SetBoolForKey(WMGetButtonSelected(panel->marginB), "EnforceIconMargin");
 

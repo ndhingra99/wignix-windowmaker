@@ -10,7 +10,6 @@
  ("Esegui...", EXEC, "%a(Esegui,Scrivi il comando da eseguire:)"),
  ("XTerm", EXEC, "xterm -sb"),
  ("Rxvt", EXEC, "rxvt -bg black -fg white -fn fixed"),
- ("Workspace", WORKSPACE_MENU),
  ("Programmi",
   ("Grafica",
    ("Gimp", EXEC, "gimp >/dev/null"),

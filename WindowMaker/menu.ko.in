@@ -153,7 +153,6 @@
 			"CD 연주기" EXEC xplaycd
 		"멀티미디어" END
 	"프로그램" END
-	"작업공간" WORKSPACE_MENU
 	"창 관 리" MENU
 		"다른창 숨김" HIDE_OTHERS
 		"모두 보이기" SHOW_ALL

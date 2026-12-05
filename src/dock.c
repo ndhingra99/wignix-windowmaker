@@ -53,7 +53,6 @@
 #include "menu.h"
 #include "client.h"
 #include "defaults.h"
-#include "workspace.h"
 #include "framewin.h"
 #include "superfluous.h"
 #include "xinerama.h"
@@ -62,9 +61,6 @@
 #include "event.h"
 
 /**** Local variables ****/
-#define CLIP_REWIND       1
-#define CLIP_IDLE         0
-#define CLIP_FORWARD      2
 
 #define MOD_MASK wPreferences.modifier_mask
 #define ICON_SIZE wPreferences.icon_size
@@ -78,12 +74,12 @@ static WMPropList *dDropCommand = NULL;
 #endif
 static WMPropList *dAutoLaunch, *dLock;
 static WMPropList *dName, *dForced, *dBuggyApplication, *dYes, *dNo;
-static WMPropList *dHost, *dDock, *dClip;
+static WMPropList *dHost, *dDock, *dClip, *dWorkspaces;
 static WMPropList *dAutoAttractIcons;
 
 static WMPropList *dPosition, *dApplications, *dLowered, *dCollapsed;
 
-static WMPropList *dAutoCollapse, *dAutoRaiseLower, *dOmnipresent;
+static WMPropList *dAutoCollapse, *dAutoRaiseLower;
 
 static WMPropList *dDrawers = NULL;
 
@@ -95,7 +91,6 @@ static pid_t execCommand(WAppIcon *btn, const char *command, WSavedState *state)
 
 static void trackDeadProcess(pid_t pid, unsigned int status, void *cdata);
 
-static int getClipButton(int px, int py);
 
 static void toggleLowered(WDock *dock);
 
@@ -104,8 +99,6 @@ static void toggleCollapsed(WDock *dock);
 static void clipIconExpose(WObjDescriptor *desc, XEvent *event);
 
 static void clipLeave(WDock *dock);
-
-static void handleClipChangeWorkspace(WScreen *scr, XEvent *event);
 
 static void clipEnterNotify(WObjDescriptor *desc, XEvent *event);
 static void clipLeaveNotify(WObjDescriptor *desc, XEvent *event);
@@ -156,34 +149,11 @@ static void make_keys(void)
 	dAutoRaiseLower = WMCreatePLString("AutoRaiseLower");
 	dAutoAttractIcons = WMCreatePLString("AutoAttractIcons");
 
-	dOmnipresent = WMCreatePLString("Omnipresent");
 
 	dDock = WMCreatePLString("Dock");
 	dClip = WMCreatePLString("Clip");
 	dDrawers = WMCreatePLString("Drawers");
-}
-
-static void renameCallback(WMenu *menu, WMenuEntry *entry)
-{
-	WDock *dock = entry->clientdata;
-	char buffer[128];
-	int wspace;
-	char *name;
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) menu;
-
-	assert(entry->clientdata != NULL);
-
-	wspace = dock->screen_ptr->current_workspace;
-
-	name = wstrdup(dock->screen_ptr->workspaces[wspace]->name);
-
-	snprintf(buffer, sizeof(buffer), _("Type the name for workspace %i:"), wspace + 1);
-	if (wInputDialog(dock->screen_ptr, _("Rename Workspace"), buffer, &name))
-		wWorkspaceRename(dock->screen_ptr, wspace, name);
-
-	wfree(name);
+	dWorkspaces = WMCreatePLString("Workspaces");
 }
 
 static void toggleLoweredCallback(WMenu *menu, WMenuEntry *entry)
@@ -302,165 +272,6 @@ static WMArray *getSelected(WDock *dock)
 	return ret;
 }
 
-static void paintClipButtons(WAppIcon *clipIcon, Bool lpushed, Bool rpushed)
-{
-	Window win = clipIcon->icon->core->window;
-	WScreen *scr = clipIcon->icon->core->screen_ptr;
-	XPoint p[4];
-	int pt = CLIP_BUTTON_SIZE * ICON_SIZE / 64;
-	int tp = ICON_SIZE - pt;
-	int as = pt - 15;	/* 15 = 5+5+5 */
-	GC gc = scr->draw_gc;	/* maybe use WMColorGC() instead here? */
-	WMColor *color;
-
-	color = scr->clip_title_color[CLIP_NORMAL];
-
-	XSetForeground(dpy, gc, WMColorPixel(color));
-
-	if (rpushed) {
-		p[0].x = tp + 1;
-		p[0].y = 1;
-		p[1].x = ICON_SIZE - 2;
-		p[1].y = 1;
-		p[2].x = ICON_SIZE - 2;
-		p[2].y = pt - 1;
-	} else if (lpushed) {
-		p[0].x = 1;
-		p[0].y = tp;
-		p[1].x = pt;
-		p[1].y = ICON_SIZE - 2;
-		p[2].x = 1;
-		p[2].y = ICON_SIZE - 2;
-	}
-	if (lpushed || rpushed) {
-		XSetForeground(dpy, scr->draw_gc, scr->white_pixel);
-		XFillPolygon(dpy, win, scr->draw_gc, p, 3, Convex, CoordModeOrigin);
-		XSetForeground(dpy, scr->draw_gc, scr->black_pixel);
-	}
-
-	/* top right arrow */
-	p[0].x = p[3].x = ICON_SIZE - 5 - as;
-	p[0].y = p[3].y = 5;
-	p[1].x = ICON_SIZE - 6;
-	p[1].y = 5;
-	p[2].x = ICON_SIZE - 6;
-	p[2].y = 4 + as;
-	if (rpushed) {
-		XFillPolygon(dpy, win, scr->draw_gc, p, 3, Convex, CoordModeOrigin);
-		XDrawLines(dpy, win, scr->draw_gc, p, 4, CoordModeOrigin);
-	} else {
-		XFillPolygon(dpy, win, gc, p, 3, Convex, CoordModeOrigin);
-		XDrawLines(dpy, win, gc, p, 4, CoordModeOrigin);
-	}
-
-	/* bottom left arrow */
-	p[0].x = p[3].x = 5;
-	p[0].y = p[3].y = ICON_SIZE - 5 - as;
-	p[1].x = 5;
-	p[1].y = ICON_SIZE - 6;
-	p[2].x = 4 + as;
-	p[2].y = ICON_SIZE - 6;
-	if (lpushed) {
-		XFillPolygon(dpy, win, scr->draw_gc, p, 3, Convex, CoordModeOrigin);
-		XDrawLines(dpy, win, scr->draw_gc, p, 4, CoordModeOrigin);
-	} else {
-		XFillPolygon(dpy, win, gc, p, 3, Convex, CoordModeOrigin);
-		XDrawLines(dpy, win, gc, p, 4, CoordModeOrigin);
-	}
-}
-
-RImage *wClipMakeTile(RImage *normalTile)
-{
-	RImage *tile = RCloneImage(normalTile);
-	RColor black;
-	RColor dark;
-	RColor light;
-	int pt, tp;
-	int as;
-
-	pt = CLIP_BUTTON_SIZE * wPreferences.icon_size / 64;
-	tp = wPreferences.icon_size - 1 - pt;
-	as = pt - 15;
-
-	black.alpha = 255;
-	black.red = black.green = black.blue = 0;
-
-	dark.alpha = 0;
-	dark.red = dark.green = dark.blue = 60;
-
-	light.alpha = 0;
-	light.red = light.green = light.blue = 80;
-
-	/* top right */
-	ROperateLine(tile, RSubtractOperation, tp, 0, wPreferences.icon_size - 2, pt - 1, &dark);
-	RDrawLine(tile, tp - 1, 0, wPreferences.icon_size - 1, pt + 1, &black);
-	ROperateLine(tile, RAddOperation, tp, 2, wPreferences.icon_size - 3, pt, &light);
-
-	/* arrow bevel */
-	ROperateLine(tile, RSubtractOperation, ICON_SIZE - 7 - as, 4, ICON_SIZE - 5, 4, &dark);
-	ROperateLine(tile, RSubtractOperation, ICON_SIZE - 6 - as, 5, ICON_SIZE - 5, 6 + as, &dark);
-	ROperateLine(tile, RAddOperation, ICON_SIZE - 5, 4, ICON_SIZE - 5, 6 + as, &light);
-
-	/* bottom left */
-	ROperateLine(tile, RAddOperation, 2, tp + 2, pt - 2, wPreferences.icon_size - 3, &dark);
-	RDrawLine(tile, 0, tp - 1, pt + 1, wPreferences.icon_size - 1, &black);
-	ROperateLine(tile, RSubtractOperation, 0, tp - 2, pt + 1, wPreferences.icon_size - 2, &light);
-
-	/* arrow bevel */
-	ROperateLine(tile, RSubtractOperation, 4, ICON_SIZE - 7 - as, 4, ICON_SIZE - 5, &dark);
-	ROperateLine(tile, RSubtractOperation, 5, ICON_SIZE - 6 - as, 6 + as, ICON_SIZE - 5, &dark);
-	ROperateLine(tile, RAddOperation, 4, ICON_SIZE - 5, 6 + as, ICON_SIZE - 5, &light);
-
-	return tile;
-}
-
-static void omnipresentCallback(WMenu *menu, WMenuEntry *entry)
-{
-	WAppIcon *clickedIcon = entry->clientdata;
-	WAppIcon *aicon;
-	WDock *dock;
-	WMArray *selectedIcons;
-	WMArrayIterator iter;
-	int failed;
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) menu;
-
-	assert(entry->clientdata != NULL);
-
-	dock = clickedIcon->dock;
-
-	selectedIcons = getSelected(dock);
-
-	if (!WMGetArrayItemCount(selectedIcons))
-		WMAddToArray(selectedIcons, clickedIcon);
-
-	failed = 0;
-	WM_ITERATE_ARRAY(selectedIcons, aicon, iter) {
-		if (wClipMakeIconOmnipresent(aicon, !aicon->omnipresent) == WO_FAILED)
-			failed++;
-		else if (aicon->icon->selected)
-			wIconSelect(aicon->icon);
-	}
-	WMFreeArray(selectedIcons);
-
-	if (failed > 1) {
-		wMessageDialog(dock->screen_ptr, _("Warning"),
-			       _("Some icons cannot be made omnipresent. "
-				 "Please make sure that no other icon is "
-				 "docked in the same positions on the other "
-				 "workspaces and the Clip is not full in "
-				 "some workspace."), _("OK"), NULL, NULL);
-	} else if (failed == 1) {
-		wMessageDialog(dock->screen_ptr, _("Warning"),
-			       _("Icon cannot be made omnipresent. "
-				 "Please make sure that no other icon is "
-				 "docked in the same position on the other "
-				 "workspaces and the Clip is not full in "
-				 "some workspace."), _("OK"), NULL, NULL);
-	}
-}
-
 static void removeIcons(WMArray *icons, WDock *dock)
 {
 	WAppIcon *aicon;
@@ -502,7 +313,7 @@ static void removeIconsCallback(WMenu *menu, WMenuEntry *entry)
 
 	if (WMGetArrayItemCount(selectedIcons)) {
 		if (wMessageDialog(dock->screen_ptr,
-					dock->type == WM_CLIP ? _("Workspace Clip") : _("Drawer"),
+					dock->type == WM_CLIP ? _("Clip") : _("Drawer"),
 					_("All selected icons will be removed!"),
 					_("OK"), _("Cancel"), NULL) != WAPRDefault) {
 			WMFreeArray(selectedIcons);
@@ -607,12 +418,9 @@ static void toggleAutoAttractCallback(WMenu *menu, WMenuEntry *entry)
 			/* The newly auto-attracting dock is a drawer: disable any clip and
 			 * previously attracting drawer */
 
-			if (!wPreferences.flags.noclip) {
-				int i;
-				for (i = 0; i < scr->workspace_count; i++)
-					scr->workspaces[ i ]->clip->attract_icons = False;
-					/* dock menu will be updated later, when opened */
-			}
+			if (!wPreferences.flags.noclip)
+				scr->clip->attract_icons = False;
+				/* dock menu will be updated later, when opened */
 
 			if (scr->attracting_drawer != NULL)
 				scr->attracting_drawer->attract_icons = False;
@@ -795,24 +603,10 @@ static void hideCallback(WMenu *menu, WMenuEntry *entry)
 	wapp = wApplicationOf(btn->icon->owner->main_window);
 
 	if (wapp->flags.hidden) {
-		wWorkspaceChange(btn->icon->core->screen_ptr, wapp->last_workspace);
-		wUnhideApplication(wapp, False, False);
+		wUnhideApplication(wapp, False);
 	} else {
 		wHideApplication(wapp);
 	}
-}
-
-static void unhideHereCallback(WMenu *menu, WMenuEntry *entry)
-{
-	WApplication *wapp;
-	WAppIcon *btn = (WAppIcon *) entry->clientdata;
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) menu;
-
-	wapp = wApplicationOf(btn->icon->owner->main_window);
-
-	wUnhideApplication(wapp, False, True);
 }
 
 static int getDockXPosition(WScreen *scr, Bool on_right_side)
@@ -851,15 +645,13 @@ static WAppIcon *mainIconCreate(WScreen *scr, int type, const char *name)
 		if (scr->clip_icon)
 			return scr->clip_icon;
 
-		btn = wAppIconCreateForDock(scr, NULL, "Logo", "WMClip", TILE_CLIP);
+		btn = wAppIconCreateForDock(scr, NULL, "Logo", "WMClip", TILE_NORMAL);
 		btn->icon->core->descriptor.handle_expose = clipIconExpose;
 		x_pos = 0;
 		break;
 	case WM_DOCK:
 	default: /* to avoid a warning about btn and x_pos, basically */
 		btn = wAppIconCreateForDock(scr, NULL, "Logo", "WMDock", TILE_NORMAL);
-		if (wPreferences.flags.clip_merged_in_dock)
-			btn->icon->core->descriptor.handle_expose = clipIconExpose;
 		x_pos = getDockXPosition(scr, True);
 		break;
 	case WM_DRAWER:
@@ -882,48 +674,10 @@ static WAppIcon *mainIconCreate(WScreen *scr, int type, const char *name)
 	btn->x_pos = x_pos;
 	btn->y_pos = 0;
 	btn->docked = 1;
-	if (type == WM_CLIP ||
-		(type == WM_DOCK && wPreferences.flags.clip_merged_in_dock))
+	if (type == WM_CLIP)
 		scr->clip_icon = btn;
 
 	return btn;
-}
-
-static void switchWSCommand(WMenu *menu, WMenuEntry *entry)
-{
-	WAppIcon *btn, *icon = (WAppIcon *) entry->clientdata;
-	WScreen *scr = icon->icon->core->screen_ptr;
-	WDock *src, *dest;
-	WMArray *selectedIcons;
-	int x, y;
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) menu;
-
-	if (entry->order == scr->current_workspace)
-		return;
-
-	src = icon->dock;
-	dest = scr->workspaces[entry->order]->clip;
-
-	selectedIcons = getSelected(src);
-
-	if (WMGetArrayItemCount(selectedIcons)) {
-		WMArrayIterator iter;
-
-		WM_ITERATE_ARRAY(selectedIcons, btn, iter) {
-			if (wDockFindFreeSlot(dest, &x, &y)) {
-				wDockMoveIconBetweenDocks(src, dest, btn, x, y);
-				XUnmapWindow(dpy, btn->icon->core->window);
-			}
-		}
-	} else if (icon != scr->clip_icon) {
-		if (wDockFindFreeSlot(dest, &x, &y)) {
-			wDockMoveIconBetweenDocks(src, dest, icon, x, y);
-			XUnmapWindow(dpy, icon->icon->core->window);
-		}
-	}
-	WMFreeArray(selectedIcons);
 }
 
 static void launchDockedApplication(WAppIcon *btn, Bool withSelection)
@@ -967,54 +721,6 @@ static void launchDockedApplication(WAppIcon *btn, Bool withSelection)
 				btn->running = 0;
 		}
 	}
-}
-
-static void updateWorkspaceMenu(WMenu *menu, WAppIcon *icon)
-{
-	WScreen *scr = menu->frame->screen_ptr;
-	int i;
-
-	if (!menu || !icon)
-		return;
-
-	for (i = 0; i < scr->workspace_count; i++) {
-		if (i < menu->entry_no) {
-			if (strcmp(menu->entries[i]->text, scr->workspaces[i]->name) != 0) {
-				wfree(menu->entries[i]->text);
-				menu->entries[i]->text = wstrdup(scr->workspaces[i]->name);
-				menu->flags.realized = 0;
-			}
-			menu->entries[i]->clientdata = (void *)icon;
-		} else {
-			wMenuAddCallback(menu, scr->workspaces[i]->name, switchWSCommand, (void *)icon);
-
-			menu->flags.realized = 0;
-		}
-
-		if (i == scr->current_workspace)
-			wMenuSetEnabled(menu, i, False);
-		else
-			wMenuSetEnabled(menu, i, True);
-	}
-
-	if (!menu->flags.realized)
-		wMenuRealize(menu);
-}
-
-static WMenu *makeWorkspaceMenu(WScreen *scr)
-{
-	WMenu *menu;
-
-	menu = wMenuCreate(scr, NULL, False);
-	if (!menu)
-		wwarning(_("could not create workspace submenu for Clip menu"));
-
-	wMenuAddCallback(menu, "", switchWSCommand, (void *)scr->clip_icon);
-
-	menu->flags.realized = 0;
-	wMenuRealize(menu);
-
-	return menu;
 }
 
 static void updateClipOptionsMenu(WMenu *menu, WDock *dock)
@@ -1262,12 +968,6 @@ static WMenu *dockMenuCreate(WScreen *scr, int type)
 		  * entry text is different between the two contexts, or if it can
 		  * change depending on some state, free the duplicated string (from
 		  * wMenuInsertCallback) and use gettext's string */
-		if (type == WM_CLIP) {
-			entry = wMenuAddCallback(menu, _("Rename Workspace"), renameCallback, NULL);
-			wfree(entry->text);
-			entry->text = _("Rename Workspace"); /* can be: (Toggle) Omnipresent */
-		}
-
 		entry = wMenuAddCallback(menu, _("Selected"), selectCallback, NULL);
 		entry->flags.indicator = 1;
 		entry->flags.indicator_on = 1;
@@ -1281,15 +981,6 @@ static WMenu *dockMenuCreate(WScreen *scr, int type)
 		wfree(entry->text);
 		entry->text = _("Keep Icon"); /* can be: Keep Icons */
 
-		if (type == WM_CLIP) {
-			entry = wMenuAddCallback(menu, _("Move Icon To"), NULL, NULL);
-			wfree(entry->text);
-			entry->text = _("Move Icon To"); /* can be: Move Icons to */
-			scr->clip_submenu = makeWorkspaceMenu(scr);
-			if (scr->clip_submenu)
-				wMenuEntrySetCascade(menu, entry, scr->clip_submenu);
-		}
-
 		entry = wMenuAddCallback(menu, _("Remove Icon"), removeIconsCallback, NULL);
 		wfree(entry->text);
 		entry->text = _("Remove Icon"); /* can be: Remove Icons */
@@ -1298,8 +989,6 @@ static WMenu *dockMenuCreate(WScreen *scr, int type)
 	}
 
 	wMenuAddCallback(menu, _("Launch"), launchCallback, NULL);
-
-	wMenuAddCallback(menu, _("Unhide Here"), unhideHereCallback, NULL);
 
 	entry = wMenuAddCallback(menu, _("Hide"), hideCallback, NULL);
 	wfree(entry->text);
@@ -1412,44 +1101,25 @@ void wDockDestroy(WDock *dock)
 void wClipIconPaint(WAppIcon *aicon)
 {
 	WScreen *scr = aicon->icon->core->screen_ptr;
-	WWorkspace *workspace = scr->workspaces[scr->current_workspace];
+	const char *title = _("Clip");
 	WMColor *color;
 	Window win = aicon->icon->core->window;
-	int length, nlength;
-	char *ws_name, ws_number[sizeof scr->current_workspace * CHAR_BIT / 3 + 1];
-	int ty, tx;
 
 	wIconPaint(aicon->icon);
 
-	length = strlen(workspace->name);
-	ws_name = wmalloc(length + 1);
-	snprintf(ws_name, length + 1, "%s", workspace->name);
-	snprintf(ws_number, sizeof ws_number, "%u", scr->current_workspace + 1);
-	nlength = strlen(ws_number);
-
-	if (wPreferences.flags.noclip || !workspace->clip->collapsed)
+	if (wPreferences.flags.noclip || !scr->clip->collapsed)
 		color = scr->clip_title_color[CLIP_NORMAL];
 	else
 		color = scr->clip_title_color[CLIP_COLLAPSED];
 
-	ty = ICON_SIZE - WMFontHeight(scr->clip_title_font) - 3;
-
-	tx = CLIP_BUTTON_SIZE * ICON_SIZE / 64;
-
-	if(wPreferences.show_clip_title)
-		WMDrawString(scr->wmscreen, win, color, scr->clip_title_font, tx, ty, ws_name, length);
-
-	tx = (ICON_SIZE / 2 - WMWidthOfString(scr->clip_title_font, ws_number, nlength)) / 2;
-
-	WMDrawString(scr->wmscreen, win, color, scr->clip_title_font, tx, 2, ws_number, nlength);
-
-	wfree(ws_name);
+	if (wPreferences.show_clip_title)
+		WMDrawString(scr->wmscreen, win, color, scr->clip_title_font, 3,
+			     ICON_SIZE - WMFontHeight(scr->clip_title_font) - 3,
+			     title, strlen(title));
 
 	if (aicon->launching)
 		XFillRectangle(dpy, aicon->icon->core->window, scr->stipple_gc,
 			       0, 0, wPreferences.icon_size, wPreferences.icon_size);
-
-	paintClipButtons(aicon, aicon->dock->lclip_button_pushed, aicon->dock->rclip_button_pushed);
 }
 
 static void clipIconExpose(WObjDescriptor *desc, XEvent *event)
@@ -1477,7 +1147,7 @@ static WMPropList *make_icon_state(WAppIcon *btn)
 {
 	WMPropList *node = NULL;
 	WMPropList *command, *autolaunch, *lock, *name, *forced;
-	WMPropList *position, *buggy, *omnipresent;
+	WMPropList *position, *buggy;
 	char *tmp;
 	char buffer[64];
 
@@ -1501,7 +1171,7 @@ static WMPropList *make_icon_state(WAppIcon *btn)
 
 		buggy = btn->buggy_app ? dYes : dNo;
 
-		if (!wPreferences.flags.clip_merged_in_dock && btn == btn->icon->core->screen_ptr->clip_icon)
+		if (btn == btn->icon->core->screen_ptr->clip_icon)
 			snprintf(buffer, sizeof(buffer), "%i,%i", btn->x_pos, btn->y_pos);
 		else
 			snprintf(buffer, sizeof(buffer), "%hi,%hi", btn->xindex, btn->yindex);
@@ -1515,10 +1185,6 @@ static WMPropList *make_icon_state(WAppIcon *btn)
 		WMReleasePropList(command);
 		WMReleasePropList(name);
 		WMReleasePropList(position);
-
-		omnipresent = btn->omnipresent ? dYes : dNo;
-		if (btn->dock != btn->icon->core->screen_ptr->dock && (btn->xindex != 0 || btn->yindex != 0))
-			WMPutInPLDictionary(node, dOmnipresent, omnipresent);
 
 #ifdef USE_DOCK_XDND
 		if (btn->dnd_command) {
@@ -1641,9 +1307,47 @@ void wClipSaveState(WScreen *scr)
 	WMReleasePropList(clip_state);
 }
 
-WMPropList *wClipSaveWorkspaceState(WScreen *scr, int workspace)
+/* WigNix: the Clip's icons. The session state keeps them as the one entry
+ * of a "Workspaces" list, the form sessions with workspaces wrote. */
+void wClipSaveIcons(WScreen *scr, WMPropList *old_state)
 {
-	return dockSaveState(scr->workspaces[workspace]->clip);
+	WMPropList *parr, *pstr, *entry;
+
+	make_keys();
+
+	if (wPreferences.flags.noclip) {
+		/* keep the Clip of the last session that had one */
+		parr = WMGetFromPLDictionary(old_state, dWorkspaces);
+		if (parr)
+			WMPutInPLDictionary(scr->session_state, dWorkspaces, parr);
+		return;
+	}
+	pstr = dockSaveState(scr->clip);
+	entry = WMCreatePLDictionary(dClip, pstr, NULL);
+	WMReleasePropList(pstr);
+	parr = WMCreatePLArray(entry, NULL);
+	WMReleasePropList(entry);
+	WMPutInPLDictionary(scr->session_state, dWorkspaces, parr);
+	WMReleasePropList(parr);
+}
+
+void wClipRestoreIcons(WScreen *scr)
+{
+	WMPropList *parr, *entry;
+
+	make_keys();
+
+	if (wPreferences.flags.noclip || !scr->session_state)
+		return;
+	parr = WMGetFromPLDictionary(scr->session_state, dWorkspaces);
+	if (!parr || !WMIsPLArray(parr) || WMGetPropListItemCount(parr) < 1)
+		return;
+	entry = WMGetFromPLArray(parr, 0);
+	if (!WMIsPLDictionary(entry))
+		return;
+	if (scr->clip)
+		wDockDestroy(scr->clip);
+	scr->clip = wDockRestoreState(scr, WMGetFromPLDictionary(entry, dClip), WM_CLIP);
 }
 
 static Bool getBooleanDockValue(WMPropList *value, WMPropList *key)
@@ -1752,11 +1456,6 @@ static WAppIcon *restore_icon_state(WScreen *scr, WMPropList *info, int type, in
 		aicon->yindex = index;
 		aicon->xindex = 0;
 	}
-
-	/* check if icon is omnipresent */
-	value = WMGetFromPLDictionary(info, dOmnipresent);
-
-	aicon->omnipresent = getBooleanDockValue(value, dOmnipresent);
 
 	aicon->running = 0;
 	aicon->docked = 1;
@@ -2047,7 +1746,7 @@ void wDockLaunchWithState(WAppIcon *btn, WSavedState *state)
 	}
 }
 
-void wDockDoAutoLaunch(WDock *dock, int workspace)
+void wDockDoAutoLaunch(WDock *dock)
 {
 	WAppIcon *btn;
 	WSavedState *state;
@@ -2059,7 +1758,6 @@ void wDockDoAutoLaunch(WDock *dock, int workspace)
 			continue;
 
 		state = wmalloc(sizeof(WSavedState));
-		state->workspace = workspace;
 		/* TODO: this is klugy and is very difficult to understand
 		 * what's going on. Try to clean up */
 		wDockLaunchWithState(btn, state);
@@ -2083,7 +1781,7 @@ static WDock *findDock(WScreen *scr, XEvent *event, int *icon_pos)
 		}
 	}
 
-	dock = scr->workspaces[scr->current_workspace]->clip;
+	dock = scr->clip;
 	if (dock != NULL) {
 		for (i = 0; i < dock->max_icons; i++) {
 			if (dock->icon_array[i] &&
@@ -2218,7 +1916,6 @@ Bool wDockAttachIcon(WDock *dock, WAppIcon *icon, int x, int y, Bool update_icon
 	icon->yindex = y;
 	icon->xindex = x;
 
-	icon->omnipresent = 0;
 
 	icon->x_pos = dock->x_pos + x * ICON_SIZE;
 	icon->y_pos = dock->y_pos + y * ICON_SIZE;
@@ -2301,12 +1998,6 @@ Bool wDockMoveIconBetweenDocks(WDock *src, WDock *dest, WAppIcon *icon, int x, i
 	if (dest == NULL)
 		return False;
 
-	/*
-	 * For the moment we can't do this if we move icons in Clip from one
-	 * workspace to other, because if we move two or more icons without
-	 * command, the dialog box will not be able to tell us to which of the
-	 * moved icons it applies. -Dan
-	 */
 	if ((dest->type == WM_DOCK /*|| dest->keep_attracted */ ) && icon->command == NULL) {
 		/* If icon->owner exists, it means the application is running */
 		if (icon->icon->owner) {
@@ -2335,9 +2026,6 @@ Bool wDockMoveIconBetweenDocks(WDock *src, WDock *dest, WAppIcon *icon, int x, i
 			icon->editing = 0;
 		}
 	}
-
-	if (dest->type == WM_DOCK || dest->type == WM_DRAWER)
-		wClipMakeIconOmnipresent(icon, False);
 
 	for (index = 1; index < src->max_icons; index++) {
 		if (src->icon_array[index] == icon)
@@ -2410,11 +2098,6 @@ void wDockDetach(WDock *dock, WAppIcon *icon)
 	/* make the settings panel be closed */
 	if (icon->panel)
 		DestroyDockAppSettingsPanel(icon->panel);
-
-	/* This must be called before icon->dock is set to NULL.
-	 * Don't move it. -Dan
-	 */
-	wClipMakeIconOmnipresent(icon, False);
 
 	icon->docked = 0;
 	icon->dock = NULL;
@@ -2632,41 +2315,23 @@ Bool wDockSnapIcon(WDock *dock, WAppIcon *icon, int req_x, int req_y, int *ret_x
 	case WM_CLIP:
 	{
 		int neighbours = 0;
-		int start, stop, k;
-
-		start = icon->omnipresent ? 0 : scr->current_workspace;
-		stop = icon->omnipresent ? scr->workspace_count : start + 1;
 
 		aicon = NULL;
-		for (k = start; k < stop; k++) {
-			WDock *tmp = scr->workspaces[k]->clip;
-			if (!tmp)
-				continue;
-			for (i = 0; i < tmp->max_icons; i++) {
-				nicon = tmp->icon_array[i];
-				if (nicon && nicon->xindex == ex_x && nicon->yindex == ex_y) {
-					aicon = nicon;
-					break;
-				}
-			}
-			if (aicon)
+		for (i = 0; i < dock->max_icons; i++) {
+			nicon = dock->icon_array[i];
+			if (nicon && nicon->xindex == ex_x && nicon->yindex == ex_y) {
+				aicon = nicon;
 				break;
+			}
 		}
-		for (k = start; k < stop; k++) {
-			WDock *tmp = scr->workspaces[k]->clip;
-			if (!tmp)
-				continue;
-			for (i = 0; i < tmp->max_icons; i++) {
-				nicon = tmp->icon_array[i];
-				if (nicon && nicon != icon &&	/* Icon can't be its own neighbour */
-				    (abs(nicon->xindex - ex_x) <= CLIP_ATTACH_VICINITY &&
-				     abs(nicon->yindex - ex_y) <= CLIP_ATTACH_VICINITY)) {
-					neighbours = 1;
-					break;
-				}
-			}
-			if (neighbours)
+		for (i = 0; i < dock->max_icons; i++) {
+			nicon = dock->icon_array[i];
+			if (nicon && nicon != icon &&	/* Icon can't be its own neighbour */
+			    (abs(nicon->xindex - ex_x) <= CLIP_ATTACH_VICINITY &&
+			     abs(nicon->yindex - ex_y) <= CLIP_ATTACH_VICINITY)) {
+				neighbours = 1;
 				break;
+			}
 		}
 
 		if (neighbours && (aicon == NULL || (redocking && aicon == icon))) {
@@ -2746,7 +2411,6 @@ Bool wDockFindFreeSlot(WDock *dock, int *x_pos, int *y_pos)
 {
 	WScreen *scr = dock->screen_ptr;
 	WAppIcon *btn;
-	WAppIconChain *chain;
 	unsigned char *slot_map;
 	int mwidth;
 	int r;
@@ -2754,7 +2418,6 @@ Bool wDockFindFreeSlot(WDock *dock, int *x_pos, int *y_pos)
 	int i, done = False;
 	int corner;
 	int ex = scr->scr_width, ey = scr->scr_height;
-	int extra_count = 0;
 
 	if (dock->type == WM_DRAWER) {
 		if (dock->icon_count >= dock->max_icons) { /* drawer is full */
@@ -2765,11 +2428,8 @@ Bool wDockFindFreeSlot(WDock *dock, int *x_pos, int *y_pos)
 		return True;
 	}
 
-	if (dock->type == WM_CLIP && dock != scr->workspaces[scr->current_workspace]->clip)
-		extra_count = scr->global_icon_count;
-
 	/* if the dock is full */
-	if (dock->icon_count + extra_count >= dock->max_icons)
+	if (dock->icon_count >= dock->max_icons)
 		return False;
 
 	if (!wPreferences.flags.nodock && scr->dock && scr->dock->on_right_side) {
@@ -2824,13 +2484,6 @@ Bool wDockFindFreeSlot(WDock *dock, int *x_pos, int *y_pos)
 				else if (btn->yindex == 0 && btn->xindex > 0 && btn->xindex < hcount)
 					hmap[btn->xindex] = 1;
 			}
-			for (chain = scr->global_icons; chain != NULL; chain = chain->next) {
-				btn = chain->aicon;
-				if (btn->xindex == 0 && btn->yindex > 0 && btn->yindex < vcount)
-					vmap[btn->yindex] = 1;
-				else if (btn->yindex == 0 && btn->xindex > 0 && btn->xindex < hcount)
-					hmap[btn->xindex] = 1;
-			}
 			break;
 		case C_NW:
 			for (i = 0; i < dock->max_icons; i++) {
@@ -2838,13 +2491,6 @@ Bool wDockFindFreeSlot(WDock *dock, int *x_pos, int *y_pos)
 				if (!btn)
 					continue;
 
-				if (btn->xindex == 0 && btn->yindex > 0 && btn->yindex < vcount)
-					vmap[btn->yindex] = 1;
-				else if (btn->yindex == 0 && btn->xindex < 0 && btn->xindex > -hcount)
-					hmap[-btn->xindex] = 1;
-			}
-			for (chain = scr->global_icons; chain != NULL; chain = chain->next) {
-				btn = chain->aicon;
 				if (btn->xindex == 0 && btn->yindex > 0 && btn->yindex < vcount)
 					vmap[btn->yindex] = 1;
 				else if (btn->yindex == 0 && btn->xindex < 0 && btn->xindex > -hcount)
@@ -2862,13 +2508,6 @@ Bool wDockFindFreeSlot(WDock *dock, int *x_pos, int *y_pos)
 				else if (btn->yindex == 0 && btn->xindex > 0 && btn->xindex < hcount)
 					hmap[btn->xindex] = 1;
 			}
-			for (chain = scr->global_icons; chain != NULL; chain = chain->next) {
-				btn = chain->aicon;
-				if (btn->xindex == 0 && btn->yindex < 0 && btn->yindex > -vcount)
-					vmap[-btn->yindex] = 1;
-				else if (btn->yindex == 0 && btn->xindex > 0 && btn->xindex < hcount)
-					hmap[btn->xindex] = 1;
-			}
 			break;
 		case C_SW:
 		default:
@@ -2877,13 +2516,6 @@ Bool wDockFindFreeSlot(WDock *dock, int *x_pos, int *y_pos)
 				if (!btn)
 					continue;
 
-				if (btn->xindex == 0 && btn->yindex < 0 && btn->yindex > -vcount)
-					vmap[-btn->yindex] = 1;
-				else if (btn->yindex == 0 && btn->xindex < 0 && btn->xindex > -hcount)
-					hmap[-btn->xindex] = 1;
-			}
-			for (chain = scr->global_icons; chain != NULL; chain = chain->next) {
-				btn = chain->aicon;
 				if (btn->xindex == 0 && btn->yindex < 0 && btn->yindex > -vcount)
 					vmap[-btn->yindex] = 1;
 				else if (btn->yindex == 0 && btn->xindex < 0 && btn->xindex > -hcount)
@@ -2951,9 +2583,6 @@ Bool wDockFindFreeSlot(WDock *dock, int *x_pos, int *y_pos)
 		if (btn)
 			slot_map[XY2OFS(btn->xindex, btn->yindex)] = 1;
 	}
-
-	for (chain = scr->global_icons; chain != NULL; chain = chain->next)
-		slot_map[XY2OFS(chain->aicon->xindex, chain->aicon->yindex)] = 1;
 
 	/* Find closest slot from the center that is free by scanning the
 	 * map from the center to outward in circular passes.
@@ -3112,10 +2741,6 @@ static pid_t execCommand(WAppIcon *btn, const char *command, WSavedState *state)
 			state->hidden = -1;
 			state->miniaturized = -1;
 			state->shaded = -1;
-			if (btn->dock == scr->dock || btn->dock->type == WM_DRAWER || btn->omnipresent)
-				state->workspace = -1;
-			else
-				state->workspace = scr->current_workspace;
 		}
 		wWindowAddSavedState(btn->wm_instance, btn->wm_class, cmdline, pid, state);
 		wAddDeathHandler(pid, trackDeadProcess, btn->dock);
@@ -3324,43 +2949,6 @@ void wDockTrackWindowLaunch(WDock *dock, Window window)
 		free(wm_instance);
 }
 
-void wClipUpdateForWorkspaceChange(WScreen *scr, int workspace)
-{
-	if (!wPreferences.flags.noclip) {
-		scr->clip_icon->dock = scr->workspaces[workspace]->clip;
-		if (scr->current_workspace != workspace) {
-			WDock *old_clip = scr->workspaces[scr->current_workspace]->clip;
-			WAppIconChain *chain = scr->global_icons;
-
-			while (chain) {
-				wDockMoveIconBetweenDocks(chain->aicon->dock,
-						     scr->workspaces[workspace]->clip,
-						     chain->aicon, chain->aicon->xindex, chain->aicon->yindex);
-				if (scr->workspaces[workspace]->clip->collapsed)
-					XUnmapWindow(dpy, chain->aicon->icon->core->window);
-				chain = chain->next;
-			}
-
-			wDockHideIcons(old_clip);
-			if (old_clip->auto_raise_lower) {
-				if (old_clip->auto_raise_magic) {
-					WMDeleteTimerHandler(old_clip->auto_raise_magic);
-					old_clip->auto_raise_magic = NULL;
-				}
-				wDockLower(old_clip);
-			}
-			if (old_clip->auto_collapse) {
-				if (old_clip->auto_expand_magic) {
-					WMDeleteTimerHandler(old_clip->auto_expand_magic);
-					old_clip->auto_expand_magic = NULL;
-				}
-				old_clip->collapsed = 1;
-			}
-			wDockShowIcons(scr->workspaces[workspace]->clip);
-		}
-	}
-}
-
 static void trackDeadProcess(pid_t pid, unsigned int status, void *cdata)
 {
 	WDock *dock = cdata;
@@ -3481,29 +3069,6 @@ static void openDockMenu(WDock *dock, WAppIcon *aicon, XEvent *event)
 
 		n_selected = numberOfSelectedIcons(dock);
 
-		if (dock->type == WM_CLIP) {
-			/* Rename Workspace */
-			entry = dock->menu->entries[++index];
-			if (aicon == scr->clip_icon) {
-				entry->callback = renameCallback;
-				entry->clientdata = dock;
-				entry->flags.indicator = 0;
-				entry->text = _("Rename Workspace");
-			} else {
-				entry->callback = omnipresentCallback;
-				entry->clientdata = aicon;
-				if (n_selected > 0) {
-					entry->flags.indicator = 0;
-					entry->text = _("Toggle Omnipresent");
-				} else {
-					entry->flags.indicator = 1;
-					entry->flags.indicator_on = aicon->omnipresent;
-					entry->flags.indicator_type = MI_CHECK;
-					entry->text = _("Omnipresent");
-				}
-			}
-		}
-
 		/* select/unselect icon */
 		entry = dock->menu->entries[++index];
 		entry->clientdata = aicon;
@@ -3529,20 +3094,6 @@ static void openDockMenu(WDock *dock, WAppIcon *aicon, XEvent *event)
 			entry->text = _("Keep Icon");
 
 		wMenuSetEnabled(dock->menu, index, dock->icon_count > 1);
-
-		if (dock->type == WM_CLIP) {
-			/* this is the workspace submenu part */
-			entry = dock->menu->entries[++index];
-			if (n_selected > 1)
-				entry->text = _("Move Icons To");
-			else
-				entry->text = _("Move Icon To");
-
-			if (scr->clip_submenu)
-				updateWorkspaceMenu(scr->clip_submenu, aicon);
-
-			wMenuSetEnabled(dock->menu, index, !aicon->omnipresent);
-		}
 
 		/* remove icon(s) */
 		entry = dock->menu->entries[++index];
@@ -3571,16 +3122,6 @@ static void openDockMenu(WDock *dock, WAppIcon *aicon, XEvent *event)
 	entry = dock->menu->entries[++index];
 	entry->clientdata = aicon;
 	wMenuSetEnabled(dock->menu, index, aicon->command != NULL);
-
-	/* unhide here */
-	entry = dock->menu->entries[++index];
-	entry->clientdata = aicon;
-	if (wapp && wapp->flags.hidden)
-		entry->text = _("Unhide Here");
-	else
-		entry->text = _("Bring Here");
-
-	wMenuSetEnabled(dock->menu, index, appIsRunning);
 
 	/* hide */
 	entry = dock->menu->entries[++index];
@@ -3642,20 +3183,13 @@ static void iconDblClick(WObjDescriptor *desc, XEvent *event)
 	WAppIcon *btn = desc->parent;
 	WDock *dock = btn->dock;
 	WApplication *wapp = NULL;
-	int unhideHere = 0;
 
 	if (btn->icon->owner && !(event->xbutton.state & ControlMask)) {
 		wapp = wApplicationOf(btn->icon->owner->main_window);
 
 		assert(wapp != NULL);
 
-		unhideHere = (event->xbutton.state & ShiftMask);
-
-		/* go to the last workspace that the user worked on the app */
-		if (wapp->last_workspace != dock->screen_ptr->current_workspace && !unhideHere)
-			wWorkspaceChange(dock->screen_ptr, wapp->last_workspace);
-
-		wUnhideApplication(wapp, event->xbutton.button == Button2, unhideHere);
+		wUnhideApplication(wapp, event->xbutton.button == Button2);
 
 		if (event->xbutton.state & MOD_MASK)
 			wHideOtherApplications(btn->icon->owner);
@@ -3665,22 +3199,7 @@ static void iconDblClick(WObjDescriptor *desc, XEvent *event)
 				/* raise/lower dock */
 				toggleLowered(dock);
 			} else if (btn == dock->screen_ptr->clip_icon) {
-				if (getClipButton(event->xbutton.x, event->xbutton.y) != CLIP_IDLE)
-					handleClipChangeWorkspace(dock->screen_ptr, event);
-				else if (wPreferences.flags.clip_merged_in_dock) {
-					// Is actually the dock
-					if (btn->command)
-					{
-						if (!btn->launching && (!btn->running || (event->xbutton.state & ControlMask)))
-							launchDockedApplication(btn, False);
-					}
-					else
-					{
-						wShowInfoPanel(dock->screen_ptr);
-					}
-				}
-				else
-					toggleCollapsed(dock);
+				toggleCollapsed(dock);
 			} else if (wIsADrawer(btn)) {
 				toggleCollapsed(dock);
 			} else if (btn->command) {
@@ -3909,83 +3428,6 @@ static void handleDockMove(WDock *dock, WAppIcon *aicon, XEvent *event)
 }
 
 
-static int getClipButton(int px, int py)
-{
-	int pt = (CLIP_BUTTON_SIZE + 2) * ICON_SIZE / 64;
-
-	if (px < 0 || py < 0 || px >= ICON_SIZE || py >= ICON_SIZE)
-		return CLIP_IDLE;
-
-	if (py <= pt - ((int)ICON_SIZE - 1 - px))
-		return CLIP_FORWARD;
-	else if (px <= pt - ((int)ICON_SIZE - 1 - py))
-		return CLIP_REWIND;
-
-	return CLIP_IDLE;
-}
-
-static void handleClipChangeWorkspace(WScreen *scr, XEvent *event)
-{
-	XEvent ev;
-	int done, direction, new_ws;
-	int new_dir;
-	WDock *clip = scr->clip_icon->dock;
-
-	direction = getClipButton(event->xbutton.x, event->xbutton.y);
-
-	clip->lclip_button_pushed = direction == CLIP_REWIND;
-	clip->rclip_button_pushed = direction == CLIP_FORWARD;
-
-	wClipIconPaint(scr->clip_icon);
-	done = 0;
-	while (!done) {
-		WMMaskEvent(dpy, ExposureMask | ButtonMotionMask | ButtonReleaseMask | ButtonPressMask, &ev);
-		switch (ev.type) {
-		case Expose:
-			WMHandleEvent(&ev);
-			break;
-
-		case MotionNotify:
-			new_dir = getClipButton(ev.xmotion.x, ev.xmotion.y);
-			if (new_dir != direction) {
-				direction = new_dir;
-				clip->lclip_button_pushed = direction == CLIP_REWIND;
-				clip->rclip_button_pushed = direction == CLIP_FORWARD;
-				wClipIconPaint(scr->clip_icon);
-			}
-			break;
-
-		case ButtonPress:
-			break;
-
-		case ButtonRelease:
-			if (ev.xbutton.button == event->xbutton.button)
-				done = 1;
-		}
-	}
-
-	clip->lclip_button_pushed = 0;
-	clip->rclip_button_pushed = 0;
-
-	new_ws = wPreferences.ws_advance || (event->xbutton.state & ControlMask);
-
-	if (direction == CLIP_FORWARD) {
-		if (scr->current_workspace < scr->workspace_count - 1)
-			wWorkspaceChange(scr, scr->current_workspace + 1);
-		else if (new_ws && scr->current_workspace < MAX_WORKSPACES - 1)
-			wWorkspaceChange(scr, scr->current_workspace + 1);
-		else if (wPreferences.ws_cycle)
-			wWorkspaceChange(scr, 0);
-	} else if (direction == CLIP_REWIND) {
-		if (scr->current_workspace > 0)
-			wWorkspaceChange(scr, scr->current_workspace - 1);
-		else if (scr->current_workspace == 0 && wPreferences.ws_cycle)
-			wWorkspaceChange(scr, scr->workspace_count - 1);
-	}
-
-	wClipIconPaint(scr->clip_icon);
-}
-
 static void iconMouseDown(WObjDescriptor *desc, XEvent *event)
 {
 	WAppIcon *aicon = desc->parent;
@@ -4001,12 +3443,8 @@ static void iconMouseDown(WObjDescriptor *desc, XEvent *event)
 		wMenuUnmap(dock->menu);
 
 	if (IsDoubleClick(scr, event)) {
-		/* double-click was not in the main clip icon */
-		if (dock->type != WM_CLIP || aicon->xindex != 0 || aicon->yindex != 0
-		    || getClipButton(event->xbutton.x, event->xbutton.y) == CLIP_IDLE) {
-			iconDblClick(desc, event);
-			return;
-		}
+		iconDblClick(desc, event);
+		return;
 	}
 
 	if (event->xbutton.button == Button1) {
@@ -4021,41 +3459,12 @@ static void iconMouseDown(WObjDescriptor *desc, XEvent *event)
 		}
 
 		if (aicon->yindex == 0 && aicon->xindex == 0) {
-			if (getClipButton(event->xbutton.x, event->xbutton.y) != CLIP_IDLE &&
-				(dock->type == WM_CLIP || (dock->type == WM_DOCK && wPreferences.flags.clip_merged_in_dock)))
-				handleClipChangeWorkspace(scr, event);
-			else
-				handleDockMove(dock, aicon, event);
+			handleDockMove(dock, aicon, event);
 		} else {
 			Bool hasMoved = wHandleAppIconMove(aicon, event);
 			if (wPreferences.single_click && !hasMoved)
 				iconDblClick(desc, event);
 		}
-	} else if (event->xbutton.button == Button2 && aicon == scr->clip_icon) {
-		if (!scr->clip_ws_menu)
-			scr->clip_ws_menu = wWorkspaceMenuMake(scr, False);
-
-		if (scr->clip_ws_menu) {
-			WMenu *wsMenu = scr->clip_ws_menu;
-			int xpos;
-
-			wWorkspaceMenuUpdate(scr, wsMenu);
-
-			xpos = event->xbutton.x_root - wsMenu->frame->core->width / 2 - 1;
-			if (xpos < 0) {
-				xpos = 0;
-			} else if (xpos + wsMenu->frame->core->width > scr->scr_width - 2) {
-				xpos = scr->scr_width - wsMenu->frame->core->width - 4;
-			}
-			wMenuMapAt(wsMenu, xpos, event->xbutton.y_root + 2, False);
-
-			desc = &wsMenu->menu->descriptor;
-			event->xany.send_event = True;
-			(*desc->handle_mousedown) (desc, event);
-		}
-	} else if (event->xbutton.button == Button2 && dock->type == WM_CLIP &&
-		   (event->xbutton.state & ShiftMask) && aicon != scr->clip_icon) {
-		wClipMakeIconOmnipresent(aicon, !aicon->omnipresent);
 	} else if (event->xbutton.button == Button3) {
 		if (event->xbutton.send_event &&
 		    XGrabPointer(dpy, aicon->icon->core->window, True, ButtonMotionMask
@@ -4071,10 +3480,6 @@ static void iconMouseDown(WObjDescriptor *desc, XEvent *event)
 
 		if (!btn->launching && (!btn->running || (event->xbutton.state & ControlMask)))
 			launchDockedApplication(btn, True);
-	} else if (event->xbutton.button == Button4 && dock->type == WM_CLIP) {
-		wWorkspaceRelativeChange(scr, 1);
-	} else if (event->xbutton.button == Button5 && dock->type == WM_CLIP) {
-		wWorkspaceRelativeChange(scr, -1);
 	}
 }
 
@@ -4224,83 +3629,6 @@ static void clipAutoRaise(void *cdata)
 		wDockRaise(dock);
 
 	dock->auto_raise_magic = NULL;
-}
-
-static Bool iconCanBeOmnipresent(WAppIcon *aicon)
-{
-	WScreen *scr = aicon->icon->core->screen_ptr;
-	WDock *clip;
-	WAppIcon *btn;
-	int i, j;
-
-	for (i = 0; i < scr->workspace_count; i++) {
-		clip = scr->workspaces[i]->clip;
-
-		if (clip == aicon->dock)
-			continue;
-
-		if (clip->icon_count + scr->global_icon_count >= clip->max_icons)
-			return False;	/* Clip is full in some workspace */
-
-		for (j = 0; j < clip->max_icons; j++) {
-			btn = clip->icon_array[j];
-			if (btn && btn->xindex == aicon->xindex && btn->yindex == aicon->yindex)
-				return False;
-		}
-	}
-
-	return True;
-}
-
-int wClipMakeIconOmnipresent(WAppIcon *aicon, int omnipresent)
-{
-	WScreen *scr = aicon->icon->core->screen_ptr;
-	WAppIconChain *new_entry, *tmp, *tmp1;
-	int status = WO_SUCCESS;
-
-	if ((scr->dock && aicon->dock == scr->dock) || aicon == scr->clip_icon)
-		return WO_NOT_APPLICABLE;
-
-	if (aicon->omnipresent == omnipresent)
-		return WO_SUCCESS;
-
-	if (omnipresent) {
-		if (iconCanBeOmnipresent(aicon)) {
-			aicon->omnipresent = 1;
-			new_entry = wmalloc(sizeof(WAppIconChain));
-			new_entry->aicon = aicon;
-			new_entry->next = scr->global_icons;
-			scr->global_icons = new_entry;
-			scr->global_icon_count++;
-		} else {
-			aicon->omnipresent = 0;
-			status = WO_FAILED;
-		}
-	} else {
-		aicon->omnipresent = 0;
-		if (aicon == scr->global_icons->aicon) {
-			tmp = scr->global_icons->next;
-			wfree(scr->global_icons);
-			scr->global_icons = tmp;
-			scr->global_icon_count--;
-		} else {
-			tmp = scr->global_icons;
-			while (tmp->next) {
-				if (tmp->next->aicon == aicon) {
-					tmp1 = tmp->next->next;
-					wfree(tmp->next);
-					tmp->next = tmp1;
-					scr->global_icon_count--;
-					break;
-				}
-				tmp = tmp->next;
-			}
-		}
-	}
-
-	wAppIconPaint(aicon);
-
-	return status;
 }
 
 static void drawerAppendToChain(WScreen *scr, WDock *drawer)

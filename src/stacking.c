@@ -33,7 +33,6 @@
 #include "actions.h"
 #include "properties.h"
 #include "stacking.h"
-#include "workspace.h"
 
 
 static void notifyStackChange(WCoreWindow * frame, char *detail)

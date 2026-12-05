@@ -35,7 +35,6 @@
 #include "client.h"
 #include "misc.h"
 #include "stacking.h"
-#include "workspace.h"
 #include "framewin.h"
 #include "switchmenu.h"
 
@@ -46,16 +45,11 @@
 
 static int initialized = 0;
 static void observer(void *self, WMNotification * notif);
-static void wsobserver(void *self, WMNotification * notif);
 
 /*
  * FocusWindow
  *
- *  - Needs to check if already in the right workspace before
- *    calling wChangeWorkspace?
- *
  *  Order:
- *    Switch to correct workspace
  *    Unshade if shaded
  *    If iconified then deiconify else focus/raise.
  */
@@ -77,14 +71,10 @@ void InitializeSwitchMenu(void)
 
 		WMAddNotificationObserver(observer, NULL, WMNManaged, NULL);
 		WMAddNotificationObserver(observer, NULL, WMNUnmanaged, NULL);
-		WMAddNotificationObserver(observer, NULL, WMNChangedWorkspace, NULL);
 		WMAddNotificationObserver(observer, NULL, WMNChangedState, NULL);
 		WMAddNotificationObserver(observer, NULL, WMNChangedFocus, NULL);
 		WMAddNotificationObserver(observer, NULL, WMNChangedStacking, NULL);
 		WMAddNotificationObserver(observer, NULL, WMNChangedName, NULL);
-
-		WMAddNotificationObserver(wsobserver, NULL, WMNWorkspaceChanged, NULL);
-		WMAddNotificationObserver(wsobserver, NULL, WMNWorkspaceNameChanged, NULL);
 	}
 }
 
@@ -147,29 +137,6 @@ void OpenSwitchMenu(WScreen * scr, int x, int y, int keyboard)
 	}
 }
 
-static int menuIndexForWindow(WMenu * menu, WWindow * wwin, int old_pos)
-{
-	int idx, move_down;
-
-	if (menu->entry_no <= old_pos)
-		return -1;
-
-	for (idx = 0, move_down = 0; idx < menu->entry_no; idx++) {
-		WWindow *tw = (WWindow *) menu->entries[idx]->clientdata;
-
-		/* Is the window moving down in the menu?  If so, we'll need to
-		   adjust its new index by 1. */
-		if (tw == wwin)
-			move_down = 1;
-
-		if (IS_OMNIPRESENT(tw) || (tw != wwin &&
-					   tw->frame->workspace >= wwin->frame->workspace))
-			return idx - move_down;
-	}
-
-	return idx;
-}
-
 /*
  * Update switch menu
  */
@@ -191,11 +158,9 @@ void UpdateSwitchMenu(WScreen * scr, WWindow * wwin, int action)
 	 *    2.  When a window is destroyed.
 	 *
 	 *    3.  When a window changes its title.
-	 *    4.  When a window changes its workspace.
 	 */
 	if (action == ACTION_ADD) {
 		char *t;
-		int idx;
 
 		if (wwin->flags.internal_window || WFLAGP(wwin, skip_window_list) || IS_GNUSTEP_MENU(wwin)) {
 			return;
@@ -207,22 +172,10 @@ void UpdateSwitchMenu(WScreen * scr, WWindow * wwin, int action)
 			snprintf(title, len, "%s", DEF_WINDOW_TITLE);
 		t = ShrinkString(scr->menu_entry_font, title, MAX_WINDOWLIST_WIDTH);
 
-		if (IS_OMNIPRESENT(wwin))
-			idx = -1;
-		else {
-			idx = menuIndexForWindow(switchmenu, wwin, 0);
-		}
-
-		entry = wMenuInsertCallback(switchmenu, idx, t, focusWindow, wwin);
+		entry = wMenuInsertCallback(switchmenu, -1, t, focusWindow, wwin);
 		wfree(t);
 
 		entry->flags.indicator = 1;
-		entry->rtext = wmalloc(MAX_WORKSPACENAME_WIDTH + 8);
-		if (IS_OMNIPRESENT(wwin))
-			snprintf(entry->rtext, MAX_WORKSPACENAME_WIDTH, "[*]");
-		else
-			snprintf(entry->rtext, MAX_WORKSPACENAME_WIDTH, "[%s]",
-				 scr->workspaces[wwin->frame->workspace]->name);
 
 		if (wwin->flags.hidden) {
 			entry->flags.indicator_type = MI_HIDDEN;
@@ -269,45 +222,6 @@ void UpdateSwitchMenu(WScreen * scr, WWindow * wwin, int action)
 					checkVisibility = 1;
 					break;
 
-				case ACTION_CHANGE_WORKSPACE:
-					if (entry->rtext) {
-						int idx = -1;
-						char *t, *rt;
-						int it, ion;
-
-						if (IS_OMNIPRESENT(wwin)) {
-							snprintf(entry->rtext, MAX_WORKSPACENAME_WIDTH, "[*]");
-						} else {
-							snprintf(entry->rtext, MAX_WORKSPACENAME_WIDTH,
-								 "[%s]",
-								 scr->workspaces[wwin->frame->workspace]->name);
-						}
-
-						rt = entry->rtext;
-						entry->rtext = NULL;
-						t = entry->text;
-						entry->text = NULL;
-
-						it = entry->flags.indicator_type;
-						ion = entry->flags.indicator_on;
-
-						if (!IS_OMNIPRESENT(wwin) && idx < 0) {
-							idx = menuIndexForWindow(switchmenu, wwin, i);
-						}
-
-						wMenuRemoveItem(switchmenu, i);
-
-						entry = wMenuInsertCallback(switchmenu, idx, t, focusWindow, wwin);
-						wfree(t);
-						entry->rtext = rt;
-						entry->flags.indicator = 1;
-						entry->flags.indicator_type = it;
-						entry->flags.indicator_on = ion;
-					}
-					wMenuRealize(switchmenu);
-					checkVisibility = 1;
-					break;
-
 				case ACTION_CHANGE_STATE:
 					if (wwin->flags.hidden) {
 						entry->flags.indicator_type = MI_HIDDEN;
@@ -341,36 +255,10 @@ void UpdateSwitchMenu(WScreen * scr, WWindow * wwin, int action)
 	wMenuPaint(switchmenu);
 }
 
-static void UpdateSwitchMenuWorkspace(WScreen *scr, int workspace)
-{
-	WMenu *menu = scr->switch_menu;
-	int i;
-	WWindow *wwin;
-
-	if (!menu)
-		return;
-
-	for (i = 0; i < menu->entry_no; i++) {
-		wwin = (WWindow *) menu->entries[i]->clientdata;
-
-		if (wwin->frame->workspace == workspace && !IS_OMNIPRESENT(wwin)) {
-			if (IS_OMNIPRESENT(wwin))
-				snprintf(menu->entries[i]->rtext, MAX_WORKSPACENAME_WIDTH, "[*]");
-			else
-				snprintf(menu->entries[i]->rtext, MAX_WORKSPACENAME_WIDTH, "[%s]",
-					 scr->workspaces[wwin->frame->workspace]->name);
-			menu->flags.realized = 0;
-		}
-	}
-	if (!menu->flags.realized)
-		wMenuRealize(menu);
-}
-
 static void observer(void *self, WMNotification * notif)
 {
 	WWindow *wwin = (WWindow *) WMGetNotificationObject(notif);
 	const char *name = WMGetNotificationName(notif);
-	void *data = WMGetNotificationClientData(notif);
 
 	/* Parameter not used, but tell the compiler that it is ok */
 	(void) self;
@@ -382,33 +270,11 @@ static void observer(void *self, WMNotification * notif)
 		UpdateSwitchMenu(wwin->screen_ptr, wwin, ACTION_ADD);
 	else if (strcmp(name, WMNUnmanaged) == 0)
 		UpdateSwitchMenu(wwin->screen_ptr, wwin, ACTION_REMOVE);
-	else if (strcmp(name, WMNChangedWorkspace) == 0)
-		UpdateSwitchMenu(wwin->screen_ptr, wwin, ACTION_CHANGE_WORKSPACE);
 	else if (strcmp(name, WMNChangedFocus) == 0)
 		UpdateSwitchMenu(wwin->screen_ptr, wwin, ACTION_CHANGE_STATE);
 	else if (strcmp(name, WMNChangedName) == 0)
 		UpdateSwitchMenu(wwin->screen_ptr, wwin, ACTION_CHANGE);
-	else if (strcmp(name, WMNChangedState) == 0) {
-		if (strcmp((char *)data, "omnipresent") == 0) {
-			UpdateSwitchMenu(wwin->screen_ptr, wwin, ACTION_CHANGE_WORKSPACE);
-		} else {
-			UpdateSwitchMenu(wwin->screen_ptr, wwin, ACTION_CHANGE_STATE);
-		}
-	}
+	else if (strcmp(name, WMNChangedState) == 0)
+		UpdateSwitchMenu(wwin->screen_ptr, wwin, ACTION_CHANGE_STATE);
 }
 
-static void wsobserver(void *self, WMNotification * notif)
-{
-	WScreen *scr = (WScreen *) WMGetNotificationObject(notif);
-	const char *name = WMGetNotificationName(notif);
-	void *data = WMGetNotificationClientData(notif);
-
-	/* Parameter not used, but tell the compiler that it is ok */
-	(void) self;
-
-	if (strcmp(name, WMNWorkspaceNameChanged) == 0) {
-		UpdateSwitchMenuWorkspace(scr, (uintptr_t)data);
-	} else if (strcmp(name, WMNWorkspaceChanged) == 0) {
-
-	}
-}

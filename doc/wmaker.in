@@ -41,7 +41,7 @@ which will be inherited by all applications started from Window Maker
 do not launch at start-up the applications that were marked in the configuration as autolanched
 .TP
 .B \-\-no\-clip
-do not show the workspace Clip
+do not show the Clip
 .TP
 .B \-\-no\-dock
 do not show the application Dock

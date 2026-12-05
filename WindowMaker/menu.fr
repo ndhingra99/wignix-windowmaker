@@ -162,7 +162,6 @@
 	"Démarrer..." SHEXEC %a(Démarrer,Tapez une commande à démarrer:)
 	"Terminal X" EXEC xterm -sb
 	"Rxvt" EXEC rxvt -bg black -fg white -fn fixed
-	"Bureaux" WORKSPACE_MENU
 	"Applications" MENU
 		"Graphismes" MENU
 			"Gimp" SHEXEC gimp >/dev/null
